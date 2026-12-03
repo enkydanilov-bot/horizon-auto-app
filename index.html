@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horizon Auto App</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* Layout: приложение-колонка как Telegram Mini App: шапка, плашка допущений, экран, нижнее меню. Два режима: клиент и Евгений (админка) */
+:root{
+  color-scheme:dark;
+  --bg:#0A0A0B; --surface:#141416; --surface-2:#1C1C1F; --ink:#F4F4F5; --muted:#A1A1A8; --line:#2A2A2F;
+  --red:#E3262E; --red-soft:rgba(227,38,46,.14); --ok:#3DBE7A; --warn:#E5A93A; --blue:#8EA2FF;
+  --f-display:"Russo One","Arial Black",system-ui,sans-serif;
+  --f-body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#050506;color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.app{max-width:560px;margin:0 auto;min-height:100%;background:var(--bg);border-inline:1px solid var(--line);padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.pad{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-display);font-weight:400;text-transform:uppercase;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:1.55rem} h2{font-size:1.15rem} h3{font-size:.95rem}
+p{margin:0}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .small{font-size:.8rem}
+.eyebrow{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.red{color:var(--red)}
+
+/* шапка */
+.top{position:sticky;top:0;z-index:20;background:rgba(10,10,11,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.top .in{display:flex;align-items:center;gap:10px;height:58px}
+.logo{display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo-mark{width:34px;height:34px;border-radius:50%;background:#000;border:1px solid var(--line);display:grid;place-items:center}
+.logo-mark svg{width:24px}
+.logo-word{font-family:var(--f-display);font-size:.95rem;line-height:1;white-space:nowrap}
+.logo-word span{color:var(--red)}
+.mode{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px}
+.mode button{border:0;background:transparent;border-radius:999px;padding:6px 11px;font-size:.78rem;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.mode button[aria-pressed="true"]{background:var(--red);color:#fff}
+.demo-bar{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;border:0;border-bottom:1px solid var(--line);background:rgba(229,169,58,.12);color:var(--ink);padding-block:9px;font-size:.82rem;cursor:pointer;text-align:left}
+.demo-bar b{color:var(--warn)}
+
+/* общие */
+.view{padding-block:18px 28px;display:grid;gap:22px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;min-width:0}
+.card.p{padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;padding:12px 18px;background:var(--red);color:#fff;font-weight:700;cursor:pointer;text-transform:uppercase;font-size:.78rem;letter-spacing:.04em;text-decoration:none;white-space:nowrap}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.sm{padding:8px 13px;font-size:.7rem}
+.btn.full{width:100%}
+.btn:disabled{opacity:.4;cursor:default}
+.linkbtn{background:none;border:0;color:var(--ink);text-decoration:underline;cursor:pointer;padding:0;font-weight:600;font-size:inherit}
+.head{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fields .full{grid-column:1/-1}
+.f{display:flex;flex-direction:column;gap:5px;font-size:.78rem;color:var(--muted);min-width:0}
+.f input,.f select,.f textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.95rem;color:var(--ink)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{cursor:pointer;position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:inline-block;padding:8px 13px;border:1px solid var(--line);border-radius:999px;font-size:.85rem;background:var(--bg);color:var(--ink)}
+.seg input:checked+span{border-color:var(--red);background:var(--red-soft);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--red)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;cursor:pointer;font-size:.83rem;color:var(--ink)}
+.chips button[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
+.pill{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:999px;font-weight:600;white-space:nowrap}
+.pill.ok{color:var(--ok);background:rgba(61,190,122,.15)}
+.pill.wait{color:var(--warn);background:rgba(229,169,58,.15)}
+.pill.res{color:var(--blue);background:rgba(142,162,255,.16)}
+.pill.new{color:#fff;background:var(--red)}
+.pill.off{color:var(--muted);background:var(--surface-2)}
+.nb{display:inline-block;font-family:var(--f-mono);font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:999px;color:#1a1204;background:var(--warn);margin-left:6px;vertical-align:1px}
+.sheet{font-family:var(--f-mono);font-size:.83rem;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row span:first-child{color:var(--muted);font-family:var(--f-body)}
+.row span:last-child{text-align:right}
+.row.sub{font-size:.76rem;padding:0 0 7px;border:0;color:var(--muted)}
+.total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px;padding-top:12px;margin-top:6px;border-top:2px solid var(--red)}
+.total b{font-family:var(--f-display);font-weight:400;font-size:1.5rem}
+.note{font-size:.78rem;color:var(--muted);padding:9px 11px;border-radius:10px;background:var(--bg)}
+.note.warn{color:var(--ink);background:rgba(229,169,58,.14)}
+.empty{padding:22px 16px;text-align:center;color:var(--muted)}
+.stack{display:grid;gap:12px}
+
+/* hero */
+.hero{position:relative;overflow:hidden;border-radius:18px;background:#000;border:1px solid var(--line);padding:20px}
+.hero::after{content:"";position:absolute;width:230px;height:230px;border-radius:50%;background:var(--red);right:-80px;top:-90px}
+.hero>*{position:relative;z-index:1}
+.hero h1 em{font-style:normal;color:var(--red)}
+.hero p{color:var(--muted);margin-top:10px;max-width:34ch}
+.hero .btn{margin-top:16px}
+
+/* машины */
+.car .pic{position:relative;aspect-ratio:16/8;max-width:100%;background:#000;overflow:hidden;display:grid;place-items:center;border-radius:16px 16px 0 0}
+.car .pic::before{content:"";position:absolute;width:62%;aspect-ratio:1;border-radius:50%;background:var(--red);right:-14%;top:-40%;opacity:.85}
+.car .pic svg{position:relative;width:58%;color:#E9E9EC}
+.tag{position:absolute;top:10px;left:10px;font-family:var(--f-mono);font-size:.66rem;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.2);z-index:1}
+.grade{position:absolute;top:8px;right:10px;width:48px;height:48px;border-radius:50%;border:2px solid #fff;color:#fff;display:grid;place-items:center;font-family:var(--f-mono);font-weight:600;font-size:.76rem;line-height:1;text-align:center;transform:rotate(-8deg);background:rgba(0,0,0,.35);z-index:1}
+.grade small{display:block;font-size:.55rem;font-weight:400}
+.cbody{padding:14px 16px;display:grid;gap:8px}
+.specs{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:.8rem;color:var(--muted)}
+.price-line{display:flex;justify-content:space-between;align-items:end;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.price-line b{display:block;font-family:var(--f-display);font-weight:400;font-size:1.15rem}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+
+/* запчасти */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;text-align:left;padding:0;color:var(--ink);min-width:0}
+.pc-pic{aspect-ratio:16/10;max-width:100%;background:#000;position:relative;overflow:hidden;display:flex;align-items:end;padding:10px}
+.pc-pic::before{content:"";position:absolute;width:80%;aspect-ratio:1;border-radius:50%;background:var(--red);right:-25%;bottom:-50%;opacity:.85}
+.pc-pic .cat{position:relative;font-family:var(--f-display);font-size:.75rem;color:#fff;text-transform:uppercase}
+.pc-pic .pill{position:absolute;top:8px;left:8px}
+.pc-b{padding:10px 12px;display:flex;flex-direction:column;gap:4px;flex:1;font-size:.85rem}
+.pc-b .fit{font-size:.75rem;color:var(--muted)}
+.pc-b .pp{margin-top:auto;padding-top:6px;font-family:var(--f-mono);font-weight:600}
+.carbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-radius:14px;background:var(--red-soft);border:1px solid var(--red);font-size:.86rem}
+.vin{display:flex;gap:8px;align-items:end}
+.vin .f{flex:1}
+
+/* трекер */
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{display:grid;grid-template-columns:22px 1fr auto;gap:12px;padding:9px 0;position:relative}
+.timeline li::after{content:"";position:absolute;left:10px;top:31px;bottom:-9px;width:2px;background:var(--line)}
+.timeline li:last-child::after{display:none}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--surface)}
+.timeline .done .dot{background:var(--ok);border-color:var(--ok)}
+.timeline .now .dot{border-color:var(--red);box-shadow:0 0 0 5px var(--red-soft)}
+.timeline .now b{color:var(--red)}
+.timeline time{font-family:var(--f-mono);font-size:.76rem;color:var(--muted)}
+.stepper{display:flex;gap:4px;margin-top:10px}
+.stepper i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.stepper i.on{background:var(--red)}
+
+/* админка */
+.item{padding:14px 16px;display:grid;gap:8px}
+.item-top{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.item select{padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:.8rem}
+.msg{font-size:.88rem;padding:10px 12px;border-radius:10px;background:var(--bg)}
+.switch{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);cursor:pointer}
+.switch input{width:18px;height:18px;accent-color:var(--red)}
+.crow{display:grid;grid-template-columns:22px 1fr 84px 58px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.crow input[type=text]{width:100%;min-width:0;padding:6px 7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:var(--f-mono);font-size:.78rem}
+.crow input[type=checkbox]{width:18px;height:18px;accent-color:var(--red)}
+.crow small{display:block;color:var(--muted);font-size:.72rem}
+.crow.done{opacity:.45}
+.crow.head{font-family:var(--f-mono);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.set-row{display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.set-row input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-family:var(--f-mono);font-size:.85rem;text-align:right}
+.set-row.wide{grid-template-columns:1fr}
+.set-row.wide input{text-align:left;font-family:var(--f-body)}
+
+/* допущения */
+.as{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.as input{width:18px;height:18px;accent-color:var(--ok);margin-top:2px}
+.as small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+.as.ok b{text-decoration:line-through;color:var(--muted)}
+.progress{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.progress i{display:block;height:100%;background:var(--ok)}
+
+/* меню */
+.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(560px,100%);z-index:20;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(14,14,16,.97);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs button{border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 10px;font-size:.66rem;cursor:pointer;position:relative}
+.tabs button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button[aria-current="page"]{color:#fff}
+.tabs button[aria-current="page"] svg{stroke:var(--red)}
+.tabs .cnt{position:absolute;top:5px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--red);color:#fff;font-size:.62rem;font-weight:700;display:grid;place-items:center}
+
+/* диалог и тост */
+dialog#dlg{width:min(520px,calc(100vw - 24px));max-height:calc(100% - 40px);border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:0;overflow:auto}
+dialog#dlg::backdrop{background:rgba(0,0,0,.72)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.dlg-b{padding:16px 18px 20px;display:grid;gap:14px}
+.x{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-size:1.1rem;line-height:1;flex:none}
+.post{white-space:pre-wrap;font-size:.86rem;line-height:1.45;background:var(--bg);border-radius:12px;padding:14px;border:1px solid var(--line);max-height:46vh;overflow:auto}
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(520px,calc(100% - 32px));background:#fff;color:#111;border-radius:14px;padding:12px 14px;font-size:.86rem;box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:50}
+#toast small{display:block;color:#666;font-size:.72rem;margin-bottom:2px}
+@media (max-width:380px){.pgrid{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.logo-word{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="car" viewBox="0 0 240 100">
+    <path fill="currentColor" d="M18 70c0-9 5-14 14-16l30-6 26-20c6-5 13-7 21-7h46c9 0 16 3 22 9l20 20 22 4c8 2 13 7 13 15v8c0 3-2 5-5 5h-16a22 22 0 0 0-43 0H86a22 22 0 0 0-43 0H22c-3 0-4-2-4-5z"/>
+    <path fill="#1A1A1D" d="M96 31c4-3 8-4 13-4h18v22H72zM135 27h20c6 0 11 2 15 6l14 16h-49z"/>
+    <circle cx="64" cy="78" r="15" fill="currentColor"/><circle cx="64" cy="78" r="6" fill="#1A1A1D"/>
+    <circle cx="190" cy="78" r="15" fill="currentColor"/><circle cx="190" cy="78" r="6" fill="#1A1A1D"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <header class="top"><div class="pad in">
+    <div class="logo">
+      <span class="logo-mark"><svg viewBox="0 0 40 20" aria-hidden="true"><path d="M2 15c6-9 18-13 36-9-14-1-24 3-30 11z" fill="#E3262E"/><path d="M6 17h30" stroke="#fff" stroke-width="1.5"/></svg></span>
+      <span class="logo-word">HORIZON <span>AUTO</span></span>
+    </div>
+    <div class="mode" id="mode">
+      <button type="button" data-act="mode" data-v="client" aria-pressed="true">Клиент</button>
+      <button type="button" data-act="mode" data-v="admin" aria-pressed="false">Евгений</button>
+    </div>
+  </div></header>
+  <button type="button" class="demo-bar pad" data-act="tab" data-v="assump"><span>Демо-версия. Наобум взято: <b id="as-count">0</b></span><span>Список →</span></button>
+  <main id="view" class="view pad"></main>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" hidden></div>
+
+<script>
+/* ================= ДАННЫЕ ================= */
+const COUNTRY = {
+  jp:{name:"Япония",flag:"🇯🇵",cur:"¥",curName:"иены",wheel:"Правый руль",tag:"Япония"},
+  kr:{name:"Корея",flag:"🇰🇷",cur:"₩",curName:"воны",wheel:"Левый руль",tag:"Корея"},
+  cn:{name:"Китай",flag:"🇨🇳",cur:"CN¥",curName:"юани",wheel:"Левый руль",tag:"Китай"}
+};
+const DUTY = {
+  new:[[8500,.54,2.5],[16700,.48,3.5],[42300,.48,5.5],[84500,.48,7.5],[169000,.48,15],[Infinity,.48,20]],
+  mid:[[1000,1.5],[1500,1.7],[1800,2.5],[2300,2.7],[3000,3.0],[Infinity,3.6]],
+  old:[[1000,3.0],[1500,3.2],[1800,3.5],[2300,4.8],[3000,5.0],[Infinity,5.7]]
+};
+const UTIL = {new:3400, older:5200, hpLimit:160};
+const CUSTOMS_FEE = [[200e3,1231],[450e3,2462],[1.2e6,4924],[2.7e6,13541],[4.2e6,18465],[5.5e6,21344],[10e6,49240],[Infinity,73860]];
+const STAGES = ["Договор и депозит","Выкуплена","В порту отправки","На судне","Растаможка во Владивостоке","Выдана клиенту"];
+const BOT = [
+  "📝 Договор подписан, депозит получен. Ищем вашу машину.",
+  "✅ {car} выкуплена! Аукционный лист и фото уже в приложении.",
+  "⚓ {car} в порту отправки, готовим к погрузке.",
+  "🚢 {car} на судне и идёт во Владивосток.",
+  "🛃 {car} во Владивостоке, проходит растаможку.",
+  "🔑 {car} готова! Ждём вас за ключами."
+];
+const FRAMES = {ZVW30:"Toyota Prius (3 поколение)",NHP10:"Toyota Aqua",GK3:"Honda Fit (3 поколение)",RU1:"Honda Vezel",E12:"Nissan Note",K13:"Nissan March",GRS200:"Toyota Crown",KF2P:"Mazda CX-5 (2 поколение)",NZE161:"Toyota Corolla Fielder",SJ5:"Subaru Forester"};
+const CITIES = [["Владивосток",0,""],["Хабаровск",1800,"2–3 дня"],["Новосибирск",4200,"8–10 дней"],["Екатеринбург",5200,"10–12 дней"],["Москва",6500,"12–15 дней"],["Краснодар",7200,"14–17 дней"]];
+const KITS = [["Ноускат","Бампер, фары, решётка, радиаторы, телевизор","от 60 000 ₽","25–40 дней"],["Распил","Передняя половина кузова с панелью и проводкой","от 90 000 ₽","30–45 дней"],["Четвертина","Передняя или задняя четверть кузова","от 35 000 ₽","25–40 дней"],["ДВС + КПП","Двигатель с коробкой, навесным и ЭБУ","от 110 000 ₽","20–35 дней"]];
+const TEMPLATE = [["Двигатель","Двигатель в сборе",80000,"A"],["КПП","КПП / вариатор",40000,"A"],["Кузов","Бампер передний",9000,"C"],["Оптика","Фара левая",12000,"B"],["Оптика","Фара правая",12000,"B"],["Кузов","Капот",10000,"C"],["Кузов","Дверь передняя левая",11000,"C"],["Кузов","Дверь передняя правая",11000,"C"],["Кузов","Зеркало левое",6000,"B"],["Кузов","Зеркало правое",6000,"B"],["Подвеска","Стойка передняя левая",5000,"D"],["Подвеска","Стойка передняя правая",5000,"D"],["Электрика","Блок ЭБУ двигателя",7000,"B"],["Электрика","Генератор",6500,"D"]];
+
+const ASSUMP = [
+  {g:"Калькулятор",id:"a1",t:"Ставки таможенной пошлины для физлиц",w:"Заполнены по памяти. Сверить с действующими правилами."},
+  {g:"Калькулятор",id:"a2",t:"Утильсбор 3 400 / 5 200 ₽ и порог 160 л.с.",w:"Выше 160 л.с. приложение просит уточнить у менеджера."},
+  {g:"Калькулятор",id:"a3",t:"Таможенный сбор по шкале стоимости",w:"Ступени шкалы по памяти."},
+  {g:"Калькулятор",id:"a4",t:"Расходы в стране и доставка: Япония 130 000, Корея 190 000, Китай 210 000 ₽",w:"Нужны реальные цифры Евгения. Меняются в Настройках."},
+  {g:"Калькулятор",id:"a5",t:"СВХ, брокер, ЭПТС: 85 000 ₽",w:"Меняется в Настройках."},
+  {g:"Калькулятор",id:"a6",t:"Комиссия компании: 50 000 ₽",w:"Меняется в Настройках."},
+  {g:"Калькулятор",id:"a7",t:"Курсы валют вводятся вручную",w:"В рабочей версии берём курс ЦБ автоматически."},
+  {g:"Как работаем",id:"a8",t:"Заявки приходят Евгению в Telegram, отвечает он сам",w:"Кто отвечает на самом деле: Евгений или менеджер?"},
+  {g:"Как работаем",id:"a9",t:"Этапы заказа: договор → выкуп → порт → судно → растаможка → выдача",w:"Нужны ли другие этапы, например доставка автовозом?"},
+  {g:"Как работаем",id:"a10",t:"Оплата этапами: депозит, выкуп, таможня",w:"Уточнить схему и суммы депозита."},
+  {g:"Как работаем",id:"a11",t:"Гарантия: 14 дней на ДВС и КПП, 7 дней на остальное",w:"Какую гарантию дают на самом деле?"},
+  {g:"Разбор",id:"a12",t:"Есть свой разбор и склад с полками",w:"Если склада нет, приёмка донора не нужна."},
+  {g:"Разбор",id:"a13",t:"Цены и сроки конструкторов из Японии",w:"Цифры придуманы."},
+  {g:"Разбор",id:"a14",t:"Стоимость доставки запчастей по городам",w:"Цифры придуманы, нужна транспортная компания."},
+  {g:"Данные",id:"a15",t:"Машины, детали, доноры, заявки и заказы — примеры",w:"Кроме кейса Toyota Prius из канала."},
+  {g:"Данные",id:"a16",t:"Машины с аукционов добавляются вручную",w:"Автоматическая выгрузка аукционов платная, решаем потом."}
+];
+
+function demoData(){
+  return {
+    settings:{rates:{jp:0.55,kr:0.058,cn:11.2,eur:96},ship:{jp:130000,kr:190000,cn:210000},vl:85000,fee:50000,
+      contacts:{phone:"8 800 600 88 25",manager:"Евгений, 8 924 009 25 88",tg:"t.me/horizonautochat",addr:"Владивосток, ул. Гамарника 7, стр. 4"}},
+    as:{},
+    cars:[
+      {id:"C-201",c:"jp",make:"Toyota",model:"Prius",body:"MXWH60",year:2023,cc:1986,hp:151,km:24000,trans:"Вариатор",drive:"Передний",grade:"4.5",int:"B",src:"USS Tokyo",price:2650000,on:true},
+      {id:"C-202",c:"jp",make:"Honda",model:"Vezel e:HEV",body:"RV5",year:2022,cc:1496,hp:106,km:27000,trans:"Автомат",drive:"Передний",grade:"4.5",int:"A",src:"USS Tokyo",price:2140000,on:true},
+      {id:"C-203",c:"jp",make:"Toyota",model:"Corolla Cross",body:"ZVG11",year:2022,cc:1797,hp:98,km:41000,trans:"Вариатор",drive:"Передний",grade:"4",int:"B",src:"TAA Kinki",price:2280000,on:true},
+      {id:"C-204",c:"kr",make:"Hyundai",model:"Avante",body:"CN7",year:2022,cc:1598,hp:123,km:36000,trans:"Вариатор",drive:"Передний",src:"Корея",price:17500000,on:true},
+      {id:"C-205",c:"kr",make:"Kia",model:"K5",body:"DL3",year:2021,cc:1999,hp:160,km:48000,trans:"Автомат",drive:"Передний",src:"Корея",price:19800000,on:true},
+      {id:"C-206",c:"cn",make:"Volkswagen",model:"Lavida",body:"1.5 AT",year:2024,cc:1498,hp:110,km:70000,trans:"Автомат",drive:"Передний",src:"Китай",price:62000,on:true},
+      {id:"C-207",c:"cn",make:"Haval",model:"M6 Plus",body:"1.5T DCT",year:2021,cc:1497,hp:150,km:42000,trans:"Робот",drive:"Передний",src:"Китай",price:58000,on:true},
+      {id:"C-208",c:"cn",make:"Haval",model:"Jolion",body:"1.5T",year:2023,cc:1497,hp:150,km:29000,trans:"Робот",drive:"Передний",src:"Китай",price:71000,on:false}
+    ],
+    leads:[
+      {id:"L-31",date:"02.12",name:"Сергей",contact:"@sergey_vl",type:"car",msg:"Toyota Aqua 2022, бюджет до 1,6 млн, Хабаровск",status:"new"},
+      {id:"L-30",date:"01.12",name:"Максим",contact:"@max_parts",type:"part",msg:"Фара левая Fit GK3 рестайлинг",status:"work"}
+    ],
+    orders:[
+      {id:"HA-0417",client:"Андрей",contact:"@andrey_krd",car:"Honda Vezel RV5, 2022",c:"jp",lot:"USS Tokyo · лот 51284",price:2140000,stage:3,dates:["28.10","31.10","06.11","14.11","",""],city:"Краснодар"},
+      {id:"HA-0421",client:"Ирина",contact:"@irina_nsk",car:"Haval Jolion, 2023",c:"cn",lot:"Китай · дилер",price:71000,stage:1,dates:["20.11","25.11","","","",""],city:"Новосибирск"}
+    ],
+    donors:[
+      {id:"D-112",make:"Toyota",model:"Prius",frame:"ZVW30",year:2014,km:"96 000",color:"белый 070",since:"20.11"},
+      {id:"D-118",make:"Honda",model:"Fit",frame:"GK3",year:2017,km:"74 000",color:"серый NH797M",since:"25.11"},
+      {id:"D-121",make:"Mazda",model:"CX-5",frame:"KF2P",year:2018,km:"81 000",color:"красный 46V",since:"01.12"}
+    ],
+    parts:[
+      {id:"P-1041",cat:"Двигатель",name:"Двигатель 2ZR-FXE в сборе",frames:["ZVW30"],fit:"Toyota Prius ZVW30, Lexus CT200h",code:"2ZR-FXE",km:"96 000",state:"Тест компрессии, видео запуска",donor:"D-112",stock:"in",price:89000,shelf:"A-03",big:true},
+      {id:"P-1042",cat:"Электрика",name:"Инвертор гибридной системы",frames:["ZVW30"],fit:"Toyota Prius ZVW30",code:"G9200-47140",km:"96 000",state:"Проверен, ошибок нет",donor:"D-112",stock:"in",price:38000,shelf:"B-11"},
+      {id:"P-1043",cat:"Оптика",name:"Фара левая",frames:["ZVW30"],fit:"Toyota Prius ZVW30",code:"81150-47220",km:"96 000",state:"Целая, без сколов",donor:"D-112",stock:"in",price:14500,shelf:"B-04"},
+      {id:"P-1044",cat:"Кузов",name:"Дверь передняя правая",frames:["ZVW30"],fit:"Toyota Prius ZVW30",code:"67001-47060",km:"96 000",state:"Цвет 070, без вмятин",donor:"D-112",stock:"reserved",until:"05.12",price:12000,shelf:"C-07",big:true},
+      {id:"P-1051",cat:"Двигатель",name:"Двигатель L15B",frames:["GK3","RU1"],fit:"Honda Fit GK3, Vezel RU1",code:"L15B",km:"74 000",state:"Видео запуска",donor:"D-118",stock:"in",price:118000,shelf:"A-05",big:true},
+      {id:"P-1052",cat:"Оптика",name:"Фара левая LED",frames:["GK3"],fit:"Honda Fit GK3–GK6 (рестайлинг)",code:"33150-T5A-J71",km:"74 000",state:"Целая",donor:"D-118",stock:"in",price:21500,shelf:"B-06"},
+      {id:"P-1061",cat:"Кузов",name:"Ноускат в сборе",frames:["KF2P"],fit:"Mazda CX-5 KF",code:"KF2P",km:"81 000",state:"С радиаторами",donor:"D-121",stock:"in",price:96000,shelf:"Площадка 2",big:true},
+      {id:"P-1062",cat:"Кузов",name:"Зеркало правое",frames:["KF2P"],fit:"Mazda CX-5 KF",code:"KB8A-69-120",km:"81 000",state:"Подогрев работает",donor:"D-121",stock:"in",price:9800,shelf:"B-09"},
+      {id:"P-0987",cat:"КПП",name:"Вариатор CVT RE0F11A",frames:["E12","K13"],fit:"Nissan Note E12, March K13",code:"31020-3VX2B",km:"58 000",state:"Пробег по Японии",stock:"order",price:42000,big:true},
+      {id:"P-0931",cat:"Подвеска",name:"Стойка передняя правая",frames:["NZE161"],fit:"Toyota Corolla Fielder NZE161",code:"48510-12K80",km:"67 000",state:"Без течи",stock:"in",price:6800,shelf:"D-02"}
+    ],
+    seq:{lead:32,car:209,order:422,donor:122,part:1100}
+  };
+}
+
+/* ================= СОСТОЯНИЕ ================= */
+const KEY="horizon-demo-v1";
+let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.settings) S=demoData();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const ui={mode:"client",tab:"home",homeC:"",calc:{c:"jp",price:2140000,age:"mid",cc:1496,hp:106},pCat:"",pFrame:"",pQ:"",pDonor:"",orderId:S.orders[0]?.id,leadF:"all",draft:null};
+const tg=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData?window.Telegram.WebApp:null;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor("#0A0A0B");tg.setBackgroundColor("#0A0A0B");}catch(e){}}
+
+/* ================= ПОМОЩНИКИ ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=v=>parseFloat(String(v).replace(/\s/g,"").replace(",","."))||0;
+const n0=v=>Math.round(v).toLocaleString("ru-RU");
+const rub=v=>n0(v)+" ₽";
+const pick=(t,x)=>t.find(r=>x<=r[0]);
+const today=(d=0)=>{const t=new Date();t.setDate(t.getDate()+d);return String(t.getDate()).padStart(2,"0")+"."+String(t.getMonth()+1).padStart(2,"0")};
+const plural=(n,a,b,c)=>{const x=n%10,y=n%100;return x===1&&y!==11?a:x>=2&&x<=4&&(y<12||y>14)?b:c};
+const ageOf=y=>{const a=new Date().getFullYear()-y;return a<3?"new":a<=5?"mid":"old"};
+const nb=id=>S.as[id]?"":'<span class="nb">наобум</span>';
+const carName=c=>`${c.make} ${c.model}`;
+let toastT;
+function toast(text,from){const t=$("#toast");t.innerHTML=(from?`<small>${esc(from)}</small>`:"")+esc(text);t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3800);}
+
+function calc({c,price,cc,hp,age}){
+  const st=S.settings, rate=st.rates[c], eurR=st.rates.eur;
+  const priceRub=price*rate, priceEur=eurR?priceRub/eurR:0;
+  let dutyEur,how;
+  if(age==="new"){const [,pct,min]=pick(DUTY.new,priceEur);dutyEur=Math.max(priceEur*pct,cc*min);how=`${Math.round(pct*100)}% от цены, мин. €${min}/см³`;}
+  else{const [,r]=pick(DUTY[age],cc);dutyEur=cc*r;how=`€${r} × ${n0(cc)} см³`;}
+  const dutyRub=dutyEur*eurR, over=hp>UTIL.hpLimit, util=over?0:(age==="new"?UTIL.new:UTIL.older);
+  const cfee=pick(CUSTOMS_FEE,priceRub)[1], ship=st.ship[c];
+  return {priceRub,dutyRub,dutyEur,how,over,util,cfee,ship,vl:st.vl,fee:st.fee,total:priceRub+ship+dutyRub+util+cfee+st.vl+st.fee};
+}
+const carCalc=c=>calc({c:c.c,price:c.price,cc:c.cc,hp:c.hp,age:ageOf(c.year)});
+
+/* ================= ИКОНКИ И МЕНЮ ================= */
+const I={
+  home:'<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>',
+  calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',
+  parts:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  order:'<path d="M3 16V6h11v10M14 9h4l3 4v3h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  inbox:'<path d="M4 4h16v16H4zM4 13h5l1 3h4l1-3h5"/>',
+  car:'<path d="M3 15l2-6h14l2 6v3H3zM7 18v2M17 18v2"/><circle cx="7.5" cy="14.5" r="1"/><circle cx="16.5" cy="14.5" r="1"/>',
+  list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  wrench:'<path d="M14 7a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2zM5 5l3 3"/>',
+  sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+};
+const TABS={
+  client:[["home","Главная","home"],["calc","Расчёт","calc"],["parts","Запчасти","parts"],["order","Мой заказ","order"],["contact","Связь","chat"]],
+  admin:[["leads","Заявки","inbox"],["cars","Машины","car"],["orders","Заказы","list"],["razbor","Разбор","wrench"],["settings","Настройки","sliders"]]
+};
+function renderTabs(){
+  const newLeads=S.leads.filter(l=>l.status==="new").length;
+  $("#tabs").innerHTML=TABS[ui.mode].map(([id,label,ic])=>`<button type="button" data-act="tab" data-v="${id}" ${ui.tab===id?'aria-current="page"':""}>
+    <svg viewBox="0 0 24 24">${I[ic]}</svg>${label}${id==="leads"&&newLeads?`<span class="cnt">${newLeads}</span>`:""}</button>`).join("");
+  document.querySelectorAll("#mode button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===ui.mode));
+  $("#as-count").textContent=ASSUMP.filter(a=>!S.as[a.id]).length+" из "+ASSUMP.length;
+}
+
+/* ================= КЛИЕНТ ================= */
+function carCard(c){
+  const r=carCalc(c), C=COUNTRY[c.c];
+  return `<article class="card car">
+    <div class="pic"><span class="tag">${C.flag} ${esc(c.src)} · ${C.wheel.toLowerCase()}</span>${c.grade?`<span class="grade">${esc(c.grade)}<small>${esc(c.int||"")}</small></span>`:""}<svg><use href="#car"/></svg></div>
+    <div class="cbody">
+      <h3>${esc(carName(c))} <span class="muted mono" style="font-size:.7rem;text-transform:none">${esc(c.body)}</span></h3>
+      <div class="specs"><span>${c.year} г.</span><span>${n0(c.km)} км</span><span>${(c.cc/1000).toFixed(1)} л, ${c.hp} л.с.</span><span>${esc(c.trans)}</span></div>
+      <div class="price-line"><div><span class="eyebrow">под ключ до Владивостока</span><b>${r.over?"от ":""}${rub(r.total)}</b><span class="muted small">${C.cur} ${n0(c.price)} в стране</span></div>
+      <div class="btns"><button class="btn sm" type="button" data-act="car-want" data-id="${c.id}">Хочу</button><button class="btn ghost sm" type="button" data-act="car-calc" data-id="${c.id}">Расчёт</button></div></div>
+    </div></article>`;
+}
+function vHome(){
+  const list=S.cars.filter(c=>c.on&&(!ui.homeC||c.c===ui.homeC));
+  return `<section class="hero"><p class="eyebrow red">Владивосток</p><h1 style="margin-top:8px">Авто под заказ из <em>Японии, Кореи и Китая</em></h1>
+      <p>Подберём, расшифруем аукционный лист, выкупим и привезём. Цена под ключ сразу.</p>
+      <button class="btn" type="button" data-act="tab" data-v="calc">Рассчитать стоимость</button></section>
+    <section class="stack"><div class="head"><div><p class="eyebrow red">Можно привезти под заказ</p><h2 style="margin-top:6px">Варианты недели</h2></div></div>
+      <div class="chips">${[["","Все"],["jp","🇯🇵 Япония"],["kr","🇰🇷 Корея"],["cn","🇨🇳 Китай"]].map(([v,l])=>`<button type="button" data-act="home-c" data-v="${v}" aria-pressed="${ui.homeC===v}">${l}</button>`).join("")}</div>
+      ${list.map(carCard).join("")||'<p class="empty">Сейчас вариантов нет. Оставьте заявку, подберём под вас.</p>'}</section>
+    <section class="card p"><p class="eyebrow red">Привезли клиентам</p><h2 style="margin-top:6px">Toyota Prius 2022, Black Edition</h2>
+      <p class="muted" style="margin-top:6px">Гибрид 1.8, 68 000 км, оценка 4 балла, обвес Modellista. Клиент из Владивостока.</p>
+      <div class="total"><span class="muted">Итоговая стоимость</span><b>1 866 000 ₽</b></div></section>`;
+}
+function vCalc(){
+  const k=ui.calc, C=COUNTRY[k.c], st=S.settings;
+  return `<section class="stack"><div><p class="eyebrow red">Рассчитать стоимость</p><h1 style="margin-top:6px">Авто под ключ</h1></div>
+    <form class="card p" id="calc-form"><div class="fields">
+      <div class="f full">Страна<div class="seg">${Object.entries(COUNTRY).map(([v,c])=>`<label><input type="radio" name="cc-c" value="${v}" ${k.c===v?"checked":""}><span>${c.flag} ${c.name}</span></label>`).join("")}</div></div>
+      <label class="f full">Цена в стране, ${C.curName} (${C.cur})<input id="k-price" inputmode="numeric" value="${n0(k.price)}"></label>
+      <div class="f full">Возраст<div class="seg">${[["new","до 3 лет"],["mid","3–5 лет"],["old","старше 5"]].map(([v,l])=>`<label><input type="radio" name="cc-a" value="${v}" ${k.age===v?"checked":""}><span>${l}</span></label>`).join("")}</div></div>
+      <label class="f">Объём, см³<input id="k-cc" inputmode="numeric" value="${k.cc}"></label>
+      <label class="f">Мощность, л.с.<input id="k-hp" inputmode="numeric" value="${k.hp}"></label>
+    </div><p class="small muted" style="margin-top:12px">Курс: 1 ${C.cur} = ${String(st.rates[k.c]).replace(".",",")} ₽ · 1 € = ${st.rates.eur} ₽${nb("a7")}</p></form>
+    <div class="card p" id="calc-res"></div></section>`;
+}
+function calcRes(){
+  const k=ui.calc, C=COUNTRY[k.c], r=calc(k);
+  const rows=[["Цена машины",`${C.cur} ${n0(k.price)} · ${rub(r.priceRub)}`],[`Расходы в стране и доставка${nb("a4")}`,rub(r.ship)],[`Пошлина${nb("a1")}`,rub(r.dutyRub)],["sub",r.how+" = € "+n0(r.dutyEur)],
+    [`Утильсбор${nb("a2")}`,r.over?"уточнит менеджер":rub(r.util)],[`Таможенный сбор${nb("a3")}`,rub(r.cfee)],[`СВХ, брокер, ЭПТС${nb("a5")}`,rub(r.vl)],[`Комиссия${nb("a6")}`,rub(r.fee)]];
+  $("#calc-res").innerHTML=`<div class="sheet">${rows.map(x=>x[0]==="sub"?`<div class="row sub"><span></span><span>${x[1]}</span></div>`:`<div class="row"><span>${x[0]}</span><span>${x[1]}</span></div>`).join("")}</div>
+    <div class="total"><span>Под ключ до Владивостока</span><b>${r.over?"от ":""}${rub(r.total)}</b></div>
+    ${r.over?`<p class="note warn" style="margin-top:12px">Мощность выше 160 л.с.: льготный утильсбор не действует, сумма может вырасти на сотни тысяч рублей.</p>`:""}
+    <p class="note" style="margin-top:12px">Для физлица, для личного пользования. Итог ориентировочный, точную сумму фиксируем в договоре.</p>
+    <button class="btn full" type="button" data-act="calc-send" style="margin-top:14px">Отправить расчёт менеджеру</button>`;
+}
+function partCard(p){
+  const pill=p.stock==="in"?'<span class="pill ok">На складе</span>':p.stock==="reserved"?'<span class="pill res">Бронь</span>':'<span class="pill wait">Под заказ</span>';
+  return `<button type="button" class="pc" data-act="part" data-id="${p.id}"><div class="pc-pic">${pill}<span class="cat">${p.cat}</span></div>
+    <div class="pc-b"><b>${esc(p.name)}</b><span class="fit">${esc(p.fit)}</span><span class="pp">${rub(p.price)}</span></div></button>`;
+}
+function vParts(){
+  const q=ui.pQ.toLowerCase();
+  const list=S.parts.filter(p=>p.stock!=="sold"&&(!ui.pCat||p.cat===ui.pCat)&&(!ui.pFrame||p.frames.includes(ui.pFrame))&&(!ui.pDonor||p.donor===ui.pDonor)&&(!q||(p.name+" "+p.fit+" "+p.code).toLowerCase().includes(q)));
+  let bar="";
+  if(ui.pFrame) bar=`Ваша машина: <b>${esc(FRAMES[ui.pFrame])}</b>, кузов <span class="mono">${esc(ui.pFrame)}</span>. Подходит: <b>${list.length}</b>`;
+  else if(ui.pDonor){const d=S.donors.find(x=>x.id===ui.pDonor);bar=`Детали с донора <b>${d.id}</b>: ${esc(d.make)} ${esc(d.model)} ${esc(d.frame)}, ${d.year}`;}
+  else if(ui.pMsg) bar=ui.pMsg;
+  return `<section class="stack"><div><p class="eyebrow red">Разбор Horizon Auto</p><h1 style="margin-top:6px">Контрактные запчасти</h1></div>
+    <form class="vin" id="vin-form"><label class="f">Номер кузова вашей машины<input id="vin" placeholder="например, ZVW30-1234567" value="${esc(ui.pVin||"")}"></label><button class="btn" type="submit">Подобрать</button></form>
+    ${bar?`<div class="carbar"><span>${bar}</span><button type="button" class="linkbtn" data-act="p-reset">Сбросить</button></div>`:""}
+    <input id="pq" type="search" class="card" style="padding:11px 14px;border-radius:999px;background:var(--bg)" placeholder="Название, номер двигателя или OEM" value="${esc(ui.pQ)}">
+    <div class="chips">${["","Двигатель","КПП","Кузов","Оптика","Подвеска","Электрика"].map(c=>`<button type="button" data-act="p-cat" data-v="${c}" aria-pressed="${ui.pCat===c}">${c||"Все"}</button>`).join("")}</div>
+    ${list.length?`<div class="pgrid">${list.map(partCard).join("")}</div>`:`<div class="card p"><h3>Такой детали сейчас нет</h3><p class="muted small" style="margin-top:6px">Напишем, когда появится, или закажем на разборах в Японии.</p><button class="btn sm" type="button" data-act="lead" data-type="part" data-msg="Ищу деталь: ${esc(ui.pQ||ui.pFrame)}" style="margin-top:12px">Сообщить, когда появится</button></div>`}
+  </section>
+  <section class="stack"><div><p class="eyebrow red">Под заказ из Японии</p><h2 style="margin-top:6px">Конструкторы</h2></div>
+    ${KITS.map(k=>`<div class="card item"><div class="item-top"><div><h3>${k[0]}</h3><p class="muted small" style="margin-top:4px">${k[1]}</p></div><button class="btn sm" type="button" data-act="lead" data-type="part" data-msg="Конструктор из Японии: ${k[0]}. Моя машина: ">Запросить</button></div><p class="mono small">${k[2]} · ${k[3]}${nb("a13")}</p></div>`).join("")}
+  </section>`;
+}
+function timeline(o){
+  return `<ol class="timeline">${STAGES.map((s,i)=>`<li class="${i<o.stage?"done":i===o.stage?"now":""}"><span class="dot"></span><div><b>${s}</b></div><time>${o.dates[i]||"—"}</time></li>`).join("")}</ol>`;
+}
+function vOrder(){
+  const o=S.orders.find(x=>x.id===ui.orderId)||S.orders[0];
+  if(!o) return `<p class="empty">Заказов пока нет.</p>`;
+  return `<section class="stack"><div><p class="eyebrow red">Авто в пути</p><h1 style="margin-top:6px">Мой заказ</h1></div>
+    <label class="f">Демо: смотреть как клиент<select id="order-pick">${S.orders.map(x=>`<option value="${x.id}" ${x.id===o.id?"selected":""}>${esc(x.client)} · ${esc(x.car)}</option>`).join("")}</select></label>
+    <div class="card p"><p class="eyebrow">Заказ ${o.id}</p><h2 style="margin-top:6px">${esc(o.car)}</h2>
+      <div class="sheet" style="margin-top:10px"><div class="row"><span>Откуда</span><span>${esc(o.lot)}</span></div><div class="row"><span>Цена выкупа</span><span>${COUNTRY[o.c].cur} ${n0(o.price)}</span></div><div class="row" style="border:0"><span>Доставка</span><span>до г. ${esc(o.city)}</span></div></div></div>
+    <div class="card p">${timeline(o)}</div>
+    <p class="note">О каждом новом этапе бот сразу пишет в Telegram. Переключитесь на «Евгений» → «Заказы», сдвиньте этап и вернитесь сюда.</p></section>`;
+}
+function vContact(){
+  const c=S.settings.contacts;
+  return `<section class="stack"><div><p class="eyebrow red">Связь</p><h1 style="margin-top:6px">Напишите нам</h1></div>
+    <div class="card p sheet"><div class="row"><span>По России бесплатно</span><span>${esc(c.phone)}</span></div><div class="row"><span>Менеджер</span><span>${esc(c.manager)}</span></div><div class="row"><span>Чат</span><span>${esc(c.tg)}</span></div><div class="row" style="border:0"><span>Адрес</span><span>${esc(c.addr)}</span></div></div>
+    <button class="btn full" type="button" data-act="lead" data-type="car" data-msg="">Оставить заявку</button></section>`;
+}
+
+/* ================= ЕВГЕНИЙ ================= */
+function vLeads(){
+  const f=ui.leadF, list=S.leads.filter(l=>f==="all"||l.status===f);
+  const st={new:"Новая",work:"В работе",done:"Закрыта"};
+  return `<section class="stack"><div><p class="eyebrow red">Входящие</p><h1 style="margin-top:6px">Заявки</h1></div>
+    <div class="chips">${[["all","Все"],["new","Новые"],["work","В работе"],["done","Закрытые"]].map(([v,l])=>`<button type="button" data-act="lead-f" data-v="${v}" aria-pressed="${f===v}">${l} ${v==="all"?S.leads.length:S.leads.filter(x=>x.status===v).length}</button>`).join("")}</div>
+    ${list.map(l=>`<article class="card item"><div class="item-top"><div><b>${esc(l.name)}</b> <span class="muted small">· ${esc(l.contact)} · ${l.date}</span><br><span class="pill ${l.type==="car"?"res":"wait"}">${l.type==="car"?"Авто":"Запчасть"}</span> ${l.status==="new"?'<span class="pill new">Новая</span>':""}</div>
+      <select data-lead="${l.id}" aria-label="Статус">${Object.entries(st).map(([v,t])=>`<option value="${v}" ${l.status===v?"selected":""}>${t}</option>`).join("")}</select></div>
+      ${l.msg?`<p class="msg">${esc(l.msg)}</p>`:""}${l.calc?`<p class="msg mono small">${esc(l.calc)}</p>`:""}</article>`).join("")||'<p class="empty">Здесь пусто.</p>'}
+    <p class="note">В рабочей версии каждая заявка ещё и приходит Евгению сообщением в Telegram.${nb("a8")}</p></section>`;
+}
+function vCars(){
+  return `<section class="stack"><div class="head"><div><p class="eyebrow red">Каталог</p><h1 style="margin-top:6px">Машины</h1></div><button class="btn sm" type="button" data-act="car-edit" data-id="">+ Добавить</button></div>
+    ${S.cars.map(c=>{const r=carCalc(c);return `<article class="card item"><div class="item-top"><div><b>${COUNTRY[c.c].flag} ${esc(carName(c))}, ${c.year}</b><br><span class="muted small">${COUNTRY[c.c].cur} ${n0(c.price)} → под ключ ${r.over?"от ":""}${rub(r.total)}</span></div>
+      <label class="switch"><input type="checkbox" data-vis="${c.id}" ${c.on?"checked":""}>Видна</label></div>
+      <div class="btns"><button class="btn sm" type="button" data-act="car-post" data-id="${c.id}">Пост в канал</button><button class="btn ghost sm" type="button" data-act="car-edit" data-id="${c.id}">Изменить</button><button class="btn ghost sm" type="button" data-act="car-del" data-id="${c.id}">Удалить</button></div></article>`}).join("")}
+    <p class="note">Цена «под ключ» на карточках и в постах считается сама по ставкам из Настроек.</p></section>`;
+}
+function vOrders(){
+  return `<section class="stack"><div class="head"><div><p class="eyebrow red">Авто в пути</p><h1 style="margin-top:6px">Заказы</h1></div><button class="btn sm" type="button" data-act="order-new">+ Новый</button></div>
+    ${S.orders.map(o=>`<article class="card item"><div class="item-top"><div><b>${esc(o.car)}</b><br><span class="muted small">${o.id} · ${esc(o.client)} ${esc(o.contact)} · до г. ${esc(o.city)}</span></div></div>
+      <div><span class="small">Этап: <b class="red">${STAGES[o.stage]}</b></span><div class="stepper">${STAGES.map((s,i)=>`<i class="${i<=o.stage?"on":""}"></i>`).join("")}</div></div>
+      <div class="btns"><button class="btn ghost sm" type="button" data-act="stage" data-d="-1" data-id="${o.id}" ${o.stage===0?"disabled":""}>← Назад</button><button class="btn sm" type="button" data-act="stage" data-d="1" data-id="${o.id}" ${o.stage===STAGES.length-1?"disabled":""}>Следующий этап →</button></div></article>`).join("")||'<p class="empty">Заказов нет.</p>'}
+    <p class="note">При смене этапа клиенту уходит сообщение от бота.${nb("a9")}</p></section>`;
+}
+function vRazbor(){
+  const d=ui.draft;
+  return `<section class="stack"><div><p class="eyebrow red">Разбор</p><h1 style="margin-top:6px">Приёмка донора${nb("a12")}</h1></div>
+    <form class="card p" id="donor-form"><div class="fields">
+      <label class="f">Марка<input id="d-make" value="Toyota" required></label><label class="f">Модель<input id="d-model" value="Aqua" required></label>
+      <label class="f">Кузов<input id="d-frame" value="NHP10" required></label><label class="f">Год<input id="d-year" inputmode="numeric" value="2016" required></label>
+      <label class="f">Пробег, км<input id="d-km" value="88 000"></label><label class="f">Цвет<input id="d-color" value="серебро 1F7"></label>
+    </div><button class="btn full" type="submit" style="margin-top:14px">Создать список деталей</button></form>
+    ${d?`<div class="card p"><div class="head" style="margin-bottom:8px"><div><p class="eyebrow">${d.id} · с ${d.since}</p><h3 style="margin-top:4px">${esc(d.make)} ${esc(d.model)} ${esc(d.frame)}, ${d.year}</h3></div><label class="switch"><input type="checkbox" id="d-all">Всё</label></div>
+      <div class="crow head"><span></span><span>Деталь</span><span>Цена</span><span>Полка</span></div>
+      ${TEMPLATE.map((t,i)=>`<div class="crow ${d.done.includes(i)?"done":""}" data-i="${i}"><input type="checkbox" id="dc${i}" ${d.done.includes(i)?"checked disabled":""}><label for="dc${i}">${t[1]}<small>${t[0]}</small></label><input type="text" id="dp${i}" inputmode="numeric" value="${n0(t[2])}" aria-label="Цена"><input type="text" id="ds${i}" value="${t[3]}-${String(i+1).padStart(2,"0")}" aria-label="Полка"></div>`).join("")}
+      <button class="btn full" type="button" data-act="donor-pub" style="margin-top:14px">Выставить отмеченные</button></div>`:""}
+  </section>
+  <section class="stack"><div><p class="eyebrow red">Склад</p><h2 style="margin-top:6px">Детали (${S.parts.length})</h2></div>
+    ${S.parts.slice().reverse().map(p=>`<div class="card item"><div class="item-top"><div><b>${esc(p.name)}</b><br><span class="muted small">${esc(p.fit)} · ${p.shelf?esc(p.shelf):"под заказ"} · ${rub(p.price)}</span></div>
+      <select data-pstat="${p.id}" aria-label="Статус">${[["in","На складе"],["reserved","Бронь"],["order","Под заказ"],["sold","Продана"]].map(([v,t])=>`<option value="${v}" ${p.stock===v?"selected":""}>${t}</option>`).join("")}</select></div></div>`).join("")}
+  </section>`;
+}
+function vSettings(){
+  const st=S.settings, inp=(path,val,id)=>`<input data-set="${path}" value="${esc(String(val).replace(".",","))}" inputmode="decimal" aria-label="${path}">`;
+  return `<section class="stack"><div><p class="eyebrow red">Настройки</p><h1 style="margin-top:6px">Ставки и контакты</h1></div>
+    <div class="card p"><h3>Курсы, ₽${nb("a7")}</h3>
+      <div class="set-row"><span>1 иена ¥</span>${inp("rates.jp",st.rates.jp)}</div><div class="set-row"><span>1 вона ₩</span>${inp("rates.kr",st.rates.kr)}</div>
+      <div class="set-row"><span>1 юань</span>${inp("rates.cn",st.rates.cn)}</div><div class="set-row" style="border:0"><span>1 евро</span>${inp("rates.eur",st.rates.eur)}</div></div>
+    <div class="card p"><h3>Расходы в стране и доставка до Владивостока, ₽${nb("a4")}</h3>
+      <div class="set-row"><span>Япония</span>${inp("ship.jp",n0(st.ship.jp))}</div><div class="set-row"><span>Корея</span>${inp("ship.kr",n0(st.ship.kr))}</div><div class="set-row" style="border:0"><span>Китай</span>${inp("ship.cn",n0(st.ship.cn))}</div></div>
+    <div class="card p"><h3>Во Владивостоке, ₽</h3>
+      <div class="set-row"><span>СВХ, брокер, ЭПТС${nb("a5")}</span>${inp("vl",n0(st.vl))}</div><div class="set-row" style="border:0"><span>Комиссия${nb("a6")}</span>${inp("fee",n0(st.fee))}</div></div>
+    <div class="card p"><h3>Контакты</h3>
+      ${[["phone","Бесплатный номер"],["manager","Менеджер"],["tg","Чат"],["addr","Адрес"]].map(([k,l])=>`<div class="set-row wide"><span class="small muted">${l}</span><input data-set="contacts.${k}" value="${esc(st.contacts[k])}"></div>`).join("")}</div>
+    <button class="btn ghost full" type="button" data-act="reset">Вернуть демо-данные</button></section>`;
+}
+function vAssump(){
+  const done=ASSUMP.filter(a=>S.as[a.id]).length, groups=[...new Set(ASSUMP.map(a=>a.g))];
+  return `<section class="stack"><div><p class="eyebrow red">Демо-версия</p><h1 style="margin-top:6px">Что взято наобум</h1>
+      <p class="muted" style="margin-top:8px">Приложение работает, но эти цифры и правила мы заполнили сами. Отмечайте, что уточнили с Евгением, и метки «наобум» в приложении пропадут.</p></div>
+    <div><div class="head small"><span>Уточнено ${done} из ${ASSUMP.length}</span></div><div class="progress" style="margin-top:6px"><i style="width:${done/ASSUMP.length*100}%"></i></div></div>
+    ${groups.map(g=>`<div class="card p"><h3>${g}</h3>${ASSUMP.filter(a=>a.g===g).map(a=>`<label class="as ${S.as[a.id]?"ok":""}"><input type="checkbox" data-as="${a.id}" ${S.as[a.id]?"checked":""}><span><b>${a.t}</b><small>${a.w}</small></span></label>`).join("")}</div>`).join("")}
+  </section>`;
+}
+
+/* ================= РЕНДЕР ================= */
+const VIEWS={home:vHome,calc:vCalc,parts:vParts,order:vOrder,contact:vContact,leads:vLeads,cars:vCars,orders:vOrders,razbor:vRazbor,settings:vSettings,assump:vAssump};
+function render(scroll){
+  $("#view").innerHTML=VIEWS[ui.tab]();
+  if(ui.tab==="calc") calcRes();
+  renderTabs();
+  if(scroll) window.scrollTo(0,0);
+}
+
+/* ================= ДИАЛОГИ ================= */
+const dlg=$("#dlg");
+function openDlg(title,body){dlg.innerHTML=`<div class="dlg-h"><h2>${title}</h2><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div><div class="dlg-b">${body}</div>`;dlg.showModal();}
+dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close();});
+
+function openLead(type,msg,calcText){
+  const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
+  openDlg("Заявка",`<form id="lead-form" class="stack">
+    <div class="seg"><label><input type="radio" name="lt" value="car" ${type!=="part"?"checked":""}><span>Авто под заказ</span></label><label><input type="radio" name="lt" value="part" ${type==="part"?"checked":""}><span>Запчасть</span></label></div>
+    <label class="f">Имя<input id="lf-name" required value="${esc(u?u.first_name:"")}" placeholder="Как к вам обращаться"></label>
+    <label class="f">Telegram или телефон<input id="lf-contact" required value="${esc(u&&u.username?"@"+u.username:"")}" placeholder="@ник или +7 …"></label>
+    <label class="f">Что ищете<textarea id="lf-msg" rows="3">${esc(msg||"")}</textarea></label>
+    ${calcText?`<p class="msg mono small">${esc(calcText)}</p>`:""}
+    <button class="btn full" type="submit">Отправить</button></form>`);
+  $("#lead-form").addEventListener("submit",e=>{e.preventDefault();
+    S.leads.unshift({id:"L-"+(S.seq.lead++),date:today(),name:$("#lf-name").value.trim(),contact:$("#lf-contact").value.trim(),type:document.querySelector('input[name="lt"]:checked').value,msg:$("#lf-msg").value.trim(),calc:calcText||"",status:"new"});
+    save();dlg.close();renderTabs();toast("Заявка отправлена. Менеджер ответит в Telegram в течение часа.");});
+}
+function openPart(id){
+  const p=S.parts.find(x=>x.id===id), d=S.donors.find(x=>x.id===p.donor);
+  const status=p.stock==="in"?"На складе":p.stock==="reserved"?`Бронь${p.until?" до "+p.until:""}`:"Под заказ из Японии, 7–14 дней";
+  const warranty=(p.cat==="Двигатель"||p.cat==="КПП")?"14 дней на установку":"7 дней на проверку";
+  openDlg(esc(p.name),`<div class="total" style="margin:0;padding:0;border:0"><span class="muted">${p.cat} · ${p.id}</span><b>${rub(p.price)}</b></div>
+    <div class="sheet">${[["Подходит к",esc(p.fit)],["Кузов",p.frames.join(", ")],["OEM",esc(p.code)],["Пробег",esc(p.km)+" км"],["Состояние",esc(p.state)],["Гарантия"+nb("a11"),warranty],["Наличие",status]].map(r=>`<div class="row"><span>${r[0]}</span><span>${r[1]}</span></div>`).join("")}</div>
+    ${d?`<div class="carbar"><span>С донора <b>${d.id}</b>: ${esc(d.make)} ${esc(d.model)}, ${d.year}</span><button class="linkbtn" type="button" data-act="donor" data-id="${d.id}">Все детали</button></div>`:""}
+    <label class="f">Доставка в город${nb("a14")}<select id="ship-city">${CITIES.map((c,i)=>`<option value="${i}">${c[0]}</option>`).join("")}</select></label><p class="small muted" id="ship-out"></p>
+    <div class="btns">${p.stock==="in"?`<button class="btn" type="button" data-act="reserve" data-id="${p.id}">Забронировать на 2 дня</button>`:""}
+      <button class="btn ghost" type="button" data-act="lead" data-type="part" data-msg="${esc(`Деталь ${p.name} (${p.code}), ${p.fit}. ${p.id}`)}">${p.stock==="order"?"Заказать":"Спросить менеджера"}</button></div>`);
+  const upd=()=>{const [,base,days]=CITIES[+$("#ship-city").value];$("#ship-out").textContent=base?`Примерно ${rub(Math.round(base*(p.big?3.5:1)/100)*100)}, ${days}${p.big?", крупный груз":""}.`:"Самовывоз со склада во Владивостоке.";};
+  $("#ship-city").addEventListener("change",upd);upd();
+}
+function openCarForm(id){
+  const c=S.cars.find(x=>x.id===id)||{c:"jp",make:"",model:"",body:"",year:2022,cc:1500,hp:100,km:30000,trans:"Вариатор",drive:"Передний",grade:"",int:"",src:"",price:0,on:true};
+  const f=(k,l,t="text",extra="")=>`<label class="f">${l}<input id="cf-${k}" type="${t}" value="${esc(c[k])}" ${extra}></label>`;
+  openDlg(id?"Изменить машину":"Новая машина",`<form id="car-form" class="stack"><div class="fields">
+    <label class="f full">Страна<select id="cf-c">${Object.entries(COUNTRY).map(([v,x])=>`<option value="${v}" ${c.c===v?"selected":""}>${x.name}</option>`).join("")}</select></label>
+    ${f("make","Марка","text","required")}${f("model","Модель","text","required")}${f("body","Кузов / версия")}${f("year","Год","number","required")}
+    ${f("cc","Объём, см³","number","required")}${f("hp","Мощность, л.с.","number","required")}${f("km","Пробег, км","number")}${f("price","Цена в стране","number","required")}
+    <label class="f">Коробка<select id="cf-trans">${["Вариатор","Автомат","Робот","Механика"].map(v=>`<option ${c.trans===v?"selected":""}>${v}</option>`).join("")}</select></label>
+    <label class="f">Привод<select id="cf-drive">${["Передний","Задний","Полный"].map(v=>`<option ${c.drive===v?"selected":""}>${v}</option>`).join("")}</select></label>
+    ${f("grade","Оценка аукциона")}${f("int","Оценка салона")}${f("src","Аукцион / источник")}
+    </div><button class="btn full" type="submit">${id?"Сохранить":"Добавить и показать клиентам"}</button></form>`);
+  $("#car-form").addEventListener("submit",e=>{e.preventDefault();
+    const v=k=>$("#cf-"+k).value.trim(), n=k=>num($("#cf-"+k).value);
+    const data={c:v("c"),make:v("make"),model:v("model"),body:v("body"),year:n("year"),cc:n("cc"),hp:n("hp"),km:n("km"),price:n("price"),trans:v("trans"),drive:v("drive"),grade:v("grade"),int:v("int"),src:v("src")||COUNTRY[v("c")].tag};
+    if(id) Object.assign(c,data); else S.cars.unshift({id:"C-"+(S.seq.car++),on:true,...data});
+    save();dlg.close();render();toast(id?"Сохранено":"Машина добавлена и уже видна клиентам.");});
+}
+function postText(c){
+  const r=carCalc(c), C=COUNTRY[c.c];
+  return `🔗МОЖНО ПРИВЕЗТИ ПОД ЗАКАЗ\n\n➡️ ${carName(c)} ⬅️\n\n🕐 ${c.year} год\n\n🚢 Пробег- ${n0(c.km).replace(/\s/g,".")} км\n\n⚙️ Объем двигателя- ${(c.cc/1000).toFixed(1)}л, ${c.hp} л.с.\n\n🔩 Трансмиссия - ${c.trans}\n\n🚗 ${c.drive} привод\n${c.grade?`\n🛡 Аукционная оценка: ${c.grade}${c.int?" / "+c.int:""}\n`:""}\n🚗 Стоимость под ключ до Владивостока- ${r.over?"от ":""}${n0(r.total).replace(/\s/g,".")}₽\n\n#Варианты@HORIZ0NAUTO #${C.tag}@HORIZ0NAUTO #${C.wheel.replace(" ","")}@HORIZ0NAUTO\n\n🌐 РАССЧИТАТЬ СТОИМОСТЬ / ПОДОБРАТЬ АВТО`;
+}
+
+/* ================= СОБЫТИЯ ================= */
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const a=b.dataset.act, id=b.dataset.id;
+  if(a==="close"){dlg.close();return;}
+  if(a==="mode"){ui.mode=b.dataset.v;ui.tab=ui.mode==="admin"?"leads":"home";render(true);return;}
+  if(a==="tab"){ui.tab=b.dataset.v;render(true);return;}
+  if(a==="home-c"){ui.homeC=b.dataset.v;render();return;}
+  if(a==="car-want"){const c=S.cars.find(x=>x.id===id),r=carCalc(c);openLead("car",`Хочу ${carName(c)} ${c.year} (${c.id}), под ключ ≈ ${rub(r.total)}`);return;}
+  if(a==="car-calc"){const c=S.cars.find(x=>x.id===id);ui.calc={c:c.c,price:c.price,cc:c.cc,hp:c.hp,age:ageOf(c.year)};ui.tab="calc";render(true);return;}
+  if(a==="calc-send"){const k=ui.calc,r=calc(k);openLead("car","",`Расчёт: ${COUNTRY[k.c].name}, ${COUNTRY[k.c].cur} ${n0(k.price)}, ${k.cc} см³, ${k.hp} л.с. → под ключ ${r.over?"от ":""}${rub(r.total)}`);return;}
+  if(a==="lead"){if(dlg.open)dlg.close();openLead(b.dataset.type,b.dataset.msg);return;}
+  if(a==="p-cat"){ui.pCat=b.dataset.v;render();return;}
+  if(a==="p-reset"){ui.pFrame="";ui.pDonor="";ui.pMsg="";ui.pVin="";render();return;}
+  if(a==="part"){openPart(id);return;}
+  if(a==="donor"){dlg.close();ui.mode="client";ui.tab="parts";ui.pDonor=id;ui.pFrame="";ui.pMsg="";ui.pQ="";render(true);return;}
+  if(a==="reserve"){const p=S.parts.find(x=>x.id===id);p.stock="reserved";p.until=today(2);save();dlg.close();render();toast(`Деталь отложена до ${p.until}. Менеджер напишет в Telegram про оплату и доставку.`);return;}
+  if(a==="lead-f"){ui.leadF=b.dataset.v;render();return;}
+  if(a==="car-edit"){openCarForm(id);return;}
+  if(a==="car-del"){const c=S.cars.find(x=>x.id===id);openDlg("Удалить машину?",`<p>${esc(carName(c))}, ${c.year} исчезнет из приложения. Отменить это нельзя.</p><div class="btns"><button class="btn" type="button" data-act="car-del-yes" data-id="${id}">Удалить</button><button class="btn ghost" type="button" data-act="close">Отмена</button></div>`);return;}
+  if(a==="car-del-yes"){S.cars=S.cars.filter(x=>x.id!==id);save();dlg.close();render();toast("Машина удалена.");return;}
+  if(a==="car-post"){const c=S.cars.find(x=>x.id===id);openDlg("Пост для канала",`<div class="post" id="post-text">${esc(postText(c))}</div><button class="btn full" type="button" data-act="copy">Скопировать текст</button><p class="small muted">В рабочей версии бот публикует пост в канал сам, вместе с фото.</p>`);return;}
+  if(a==="copy"){const t=$("#post-text").textContent;navigator.clipboard.writeText(t).then(()=>toast("Текст поста скопирован."),()=>{const r=document.createRange();r.selectNodeContents($("#post-text"));getSelection().removeAllRanges();getSelection().addRange(r);toast("Текст выделен, скопируйте его.");});return;}
+  if(a==="stage"){const o=S.orders.find(x=>x.id===id),d=+b.dataset.d;o.stage=Math.max(0,Math.min(STAGES.length-1,o.stage+d));if(d>0)o.dates[o.stage]=today();else o.dates[o.stage+1]="";save();render();
+    if(d>0) toast(BOT[o.stage].replace("{car}",o.car),`Бот → ${o.client} ${o.contact}`);return;}
+  if(a==="order-new"){openDlg("Новый заказ",`<form id="order-form" class="stack"><div class="fields">
+      <label class="f">Клиент<input id="of-client" required></label><label class="f">Telegram<input id="of-contact" placeholder="@ник"></label>
+      <label class="f full">Машина<input id="of-car" required placeholder="Toyota Aqua, 2022"></label>
+      <label class="f">Страна<select id="of-c">${Object.entries(COUNTRY).map(([v,x])=>`<option value="${v}">${x.name}</option>`).join("")}</select></label><label class="f">Цена в стране<input id="of-price" inputmode="numeric"></label>
+      <label class="f">Аукцион / источник<input id="of-lot"></label><label class="f">Город клиента<input id="of-city" value="Владивосток"></label>
+    </div><button class="btn full" type="submit">Создать заказ</button></form>`);
+    $("#order-form").addEventListener("submit",ev=>{ev.preventDefault();const v=k=>$("#of-"+k).value.trim();
+      S.orders.unshift({id:"HA-0"+(S.seq.order++),client:v("client"),contact:v("contact"),car:v("car"),c:v("c"),lot:v("lot")||COUNTRY[v("c")].name,price:num(v("price")),stage:0,dates:[today(),"","","","",""],city:v("city")});
+      save();dlg.close();render();toast(BOT[0],`Бот → ${v("client")}`);});return;}
+  if(a==="donor-pub"){const d=ui.draft,checked=[...document.querySelectorAll('.crow input[type=checkbox]:checked:not(:disabled)')];
+    if(!checked.length){toast("Отметьте хотя бы одну снятую деталь.");return;}
+    if(!S.donors.some(x=>x.id===d.id)) S.donors.push({id:d.id,make:d.make,model:d.model,frame:d.frame,year:d.year,km:d.km,color:d.color,since:d.since});
+    if(!FRAMES[d.frame]) FRAMES[d.frame]=`${d.make} ${d.model}`;
+    checked.forEach(c=>{const i=+c.closest(".crow").dataset.i,t=TEMPLATE[i];d.done.push(i);
+      S.parts.push({id:"P-"+(S.seq.part++),cat:t[0],name:t[1],frames:[d.frame],fit:`${d.make} ${d.model} ${d.frame}`,code:d.frame,km:d.km,state:"Снято с донора, проверено",donor:d.id,stock:"in",price:num($("#dp"+i).value),shelf:$("#ds"+i).value,big:t[0]==="Двигатель"||t[0]==="КПП"});});
+    save();render();toast(`Выставлено: ${checked.length} ${plural(checked.length,"деталь","детали","деталей")}. Они уже в каталоге у клиентов. В рабочей версии уйдут ещё на Дром, Авито и в канал.`);return;}
+  if(a==="reset"){openDlg("Вернуть демо-данные?",`<p>Все добавленные машины, заявки, заказы и детали удалятся, настройки вернутся к начальным.</p><div class="btns"><button class="btn" type="button" data-act="reset-yes">Вернуть</button><button class="btn ghost" type="button" data-act="close">Отмена</button></div>`);return;}
+  if(a==="reset-yes"){S=demoData();save();dlg.close();ui.draft=null;ui.orderId=S.orders[0].id;render(true);toast("Демо-данные восстановлены.");return;}
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset.as){S.as[t.dataset.as]=t.checked;save();render();return;}
+  if(t.dataset.lead){S.leads.find(x=>x.id===t.dataset.lead).status=t.value;save();render();return;}
+  if(t.dataset.vis){S.cars.find(x=>x.id===t.dataset.vis).on=t.checked;save();toast(t.checked?"Машина видна клиентам.":"Машина скрыта от клиентов.");return;}
+  if(t.dataset.pstat){S.parts.find(x=>x.id===t.dataset.pstat).stock=t.value;save();toast("Статус детали обновлён.");return;}
+  if(t.dataset.set){const [g,k]=t.dataset.set.split(".");if(k){S.settings[g][k]=g==="contacts"?t.value:num(t.value);}else S.settings[g]=num(t.value);save();toast("Сохранено. Цены в каталоге пересчитаны.");return;}
+  if(t.id==="order-pick"){ui.orderId=t.value;render();return;}
+  if(t.id==="d-all"){document.querySelectorAll('.crow input[type=checkbox]:not(:disabled)').forEach(c=>c.checked=t.checked);return;}
+  if(t.name==="cc-c"||t.name==="cc-a"){if(t.name==="cc-c")ui.calc.c=t.value;else ui.calc.age=t.value;render();return;}
+});
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(["k-price","k-cc","k-hp"].includes(t.id)){ui.calc[{"k-price":"price","k-cc":"cc","k-hp":"hp"}[t.id]]=num(t.value);calcRes();return;}
+  if(t.id==="pq"){ui.pQ=t.value;const pos=t.selectionStart;render();const n=$("#pq");n.focus();n.setSelectionRange(pos,pos);}
+});
+document.addEventListener("submit",e=>{
+  if(e.target.id==="vin-form"){e.preventDefault();const v=$("#vin").value.trim().toUpperCase(),f=v.split(/[-\s]/)[0];
+    ui.pVin=v;ui.pDonor="";ui.pFrame="";ui.pMsg="";
+    if(FRAMES[f]) ui.pFrame=f;
+    else if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) ui.pMsg="Похоже на VIN. У японских машин ищите по номеру кузова: он в СТС и на табличке под капотом. Или оставьте заявку.";
+    else if(v) ui.pMsg=`Кузов ${esc(f)} пока не нашли. Менеджер проверит вручную.`;
+    render();}
+  if(e.target.id==="donor-form"){e.preventDefault();const v=k=>$("#d-"+k).value.trim();
+    ui.draft={id:"D-"+(S.seq.donor++),make:v("make"),model:v("model"),frame:v("frame").toUpperCase(),year:+v("year"),km:v("km"),color:v("color")||"—",since:today(),done:[]};save();render();}
+});
+
+render(true);
+</script>
+</body>
+</html>
