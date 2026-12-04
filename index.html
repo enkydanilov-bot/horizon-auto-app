@@ -259,7 +259,8 @@ const ASSUMP = [
   {g:"Разбор",id:"a14",t:"Стоимость доставки запчастей по городам",w:"Цифры придуманы, нужна транспортная компания."},
   {g:"Данные",id:"a15",t:"Машины, детали, доноры, заявки и заказы — примеры",w:"Кроме кейса Toyota Prius из канала."},
   {g:"Данные",id:"a16",t:"Машины с аукционов добавляются вручную",w:"Автоматическая выгрузка аукционов платная, решаем потом."},
-  {g:"Разбор",id:"a17",t:"Гараж клиента и уведомления о донорах в пути",w:"Совпадение по марке, модели и кузову. Уточнить у Евгения, что он знает о доноре до прихода судна и за сколько дней до прибытия писать клиентам."}
+  {g:"Разбор",id:"a17",t:"Гараж клиента и уведомления о донорах в пути",w:"Совпадение по марке, модели и кузову. Уточнить у Евгения, что он знает о доноре до прихода судна и за сколько дней до прибытия писать клиентам."},
+  {g:"Разбор",id:"a18",t:"Клубы владельцев — темы в чате @horizonautochat, тема открывается от 5 владельцев",w:"Сейчас чат обычный. Включить «Темы» может только владелец чата, решает Евгений. Порог в 5 человек взят наобум."}
 ];
 
 function demoData(){
@@ -316,6 +317,7 @@ function demoData(){
     ships:[
       {id:"S-7",make:"Toyota",model:"Prius",frame:"ZVW30",year:2013,what:"Донор целиком",parts:"двигатель 2ZR-FXE, гибридная батарея, инвертор, фары, бампер, двери",eta:"14.12",notified:2}
     ],
+    clubs:{"toyota prius":{members:46},"toyota aqua":{members:31},"honda fit":{members:23}},
     seq:{lead:32,car:209,order:422,donor:122,part:1100,ship:8}
   };
 }
@@ -324,6 +326,7 @@ function demoData(){
 const KEY="horizon-demo-v1";
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.settings) S=demoData();
+if(!S.clubs) S.clubs=demoData().clubs;
 if(!S.ships){const d=demoData();["garage","notes","subs","ships"].forEach(k=>S[k]=d[k]);S.seq.ship=d.seq.ship;}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const ui={mode:"client",tab:"home",homeC:"",calc:{c:"jp",price:2140000,age:"mid",cc:1496,hp:106},pCat:"",pFrame:"",pQ:"",pDonor:"",orderId:S.orders[0]?.id,leadF:"all",draft:null};
@@ -345,6 +348,9 @@ const carName=c=>`${c.make} ${c.model}`;
 const norm=s=>String(s||"").trim().toLowerCase();
 const fits=(car,sh)=>norm(car.make)===norm(sh.make)&&norm(car.model)===norm(sh.model)&&(!car.frame||!sh.frame||norm(car.frame)===norm(sh.frame));
 const partFits=(p,c)=>c.frame?p.frames.includes(c.frame.toUpperCase()):norm(p.fit).includes(norm(c.make+" "+c.model));
+const clubKey=c=>norm(c.make+" "+c.model);
+const clubCount=k=>[...S.subs,...S.garage].filter(c=>clubKey(c)===k).length;
+const CLUB_MIN=5;
 const fullName=c=>`${c.make} ${c.model}${c.frame?" "+c.frame:""}`;
 const waiting=sh=>[...S.subs.filter(x=>fits(x,sh)),...S.garage.filter(x=>fits(x,sh)).map(x=>({name:"Клиент с этого телефона",contact:"",me:true,car:x}))];
 const shipMsg=(sh,car)=>`🚢 Для вашей ${fullName(car)} из Японии плывёт ${sh.what.toLowerCase()} ${fullName(sh)}, ${sh.year}. Будут: ${sh.parts}. Прибытие ≈ ${sh.eta}. Можно забронировать деталь заранее, до выставления в продажу.`;
@@ -445,7 +451,8 @@ function vGarage(){
     ${S.garage.map(c=>{const n=S.parts.filter(p=>p.stock!=="sold"&&partFits(p,c)).length, sh=S.ships.filter(s=>fits(c,s));
       return `<div class="card item"><div class="item-top"><div><b>${esc(fullName(c))}</b>${c.year?`<span class="muted">, ${c.year}</span>`:""}<br><span class="muted small">${sh.length?`🚢 Плывёт под неё: ${sh.map(s=>`${esc(s.what.toLowerCase())}, прибытие ≈ ${s.eta}`).join("; ")}`:"Пока ничего не плывёт. Напишем, как только купим донора."}</span></div>
         <button class="linkbtn small" type="button" data-act="g-del" data-id="${c.id}">Убрать</button></div>
-        <div class="btns"><button class="btn sm" type="button" data-act="g-parts" data-id="${c.id}">Детали в наличии: ${n}</button>${sh.length?`<button class="btn ghost sm" type="button" data-act="lead" data-type="part" data-msg="${esc(`Хочу забронировать заранее с донора ${fullName(sh[0])} (${sh[0].id}). Нужно: `)}">Забронировать заранее</button>`:""}</div></div>`}).join("")}
+        <div class="btns"><button class="btn sm" type="button" data-act="g-parts" data-id="${c.id}">Детали в наличии: ${n}</button>${sh.length?`<button class="btn ghost sm" type="button" data-act="lead" data-type="part" data-msg="${esc(`Хочу забронировать заранее с донора ${fullName(sh[0])} (${sh[0].id}). Нужно: `)}">Забронировать заранее</button>`:""}</div>
+        ${(()=>{const k=clubKey(c),cl=S.clubs[k];return cl?`<button class="btn ghost sm full" type="button" data-act="club-open" data-id="${esc(k)}" style="margin-top:8px">👥 Клуб владельцев ${esc(c.model)} в чате · ${cl.members}</button>`:`<p class="muted small" style="margin-top:8px">👥 Клуба ${esc(c.model)} пока нет. Откроем тему в чате, когда наберётся ${CLUB_MIN} владельцев (сейчас ${clubCount(k)}).${nb("a18")}</p>`})()}</div>`}).join("")}
     <form class="vin gform" id="garage-form"><label class="f">Марка<input id="g-make" required placeholder="Toyota"></label><label class="f">Модель<input id="g-model" required placeholder="Camry"></label><label class="f">Кузов, если знаете<input id="g-frame" placeholder="AXVH70"></label><label class="f">Год<input id="g-year" inputmode="numeric" placeholder="2018"></label><button class="btn" type="submit">Добавить в гараж</button></form>
     ${S.notes.length?`<div class="card p"><p class="eyebrow">Сообщения от бота</p>${S.notes.map(n=>`<p class="msg small" style="margin-top:10px"><span class="mono muted">${n.date}</span> ${esc(n.text)}</p>`).join("")}</div>`:""}
   </section>`;
@@ -538,6 +545,14 @@ function vShips(){
       <div class="btns"><button class="btn sm" type="button" data-act="ship-in" data-id="${s.id}">Прибыл → на приёмку</button></div></div>`}).join("")}
     <div class="card p"><p class="eyebrow">Что ждут клиенты</p><p class="muted small" style="margin-top:6px">Машины из гаражей клиентов. Подсказка, каких доноров брать на аукционе.</p>
       ${top.map(([k,n])=>`<div class="item-top" style="margin-top:10px"><span>${esc(k)}</span><b class="mono">${n} ${plural(n,"клиент","клиента","клиентов")}</b></div>`).join("")}</div>
+  </section>
+  <section class="stack"><div><p class="eyebrow red">Чат ${esc(S.settings.contacts.tg.replace("t.me/","@"))}${nb("a18")}</p><h2 style="margin-top:6px">Клубы владельцев</h2></div>
+    <p class="muted small">Каждая модель — отдельная тема в вашем чате. Бот зовёт туда всех, у кого такая машина в гараже, а новости о донорах и деталях публикует в нужную тему.</p>
+    ${(()=>{const ks=[...new Set([...Object.keys(S.clubs),...[...S.subs,...S.garage].map(clubKey)])];
+      const nm=k=>{const c=[...S.subs,...S.garage].find(x=>clubKey(x)===k);return c?carName(c):k.replace(/(^|\s)\S/g,m=>m.toUpperCase());};
+      return ks.sort((a,b)=>(S.clubs[b]?1:0)-(S.clubs[a]?1:0)||clubCount(b)-clubCount(a)).map(k=>{const cl=S.clubs[k],n=clubCount(k);
+        return `<div class="card item"><div class="item-top"><div><b>${esc(nm(k))}</b><br><span class="muted small">${cl?`Тема открыта · в теме ${cl.members} · в гаражах ${n}`:`Темы нет · в гаражах ${n} из ${CLUB_MIN}`}</span></div>
+          ${cl?`<span class="pill">тема есть</span>`:`<button class="btn ${n>=CLUB_MIN?"":"ghost "}sm" type="button" data-act="club-new" data-id="${esc(k)}">Открыть тему</button>`}</div></div>`}).join("");})()}
   </section>`;
 }
 function vRazbor(){
@@ -658,6 +673,12 @@ document.addEventListener("click",e=>{
   if(a==="p-cat"){ui.pCat=b.dataset.v;render();return;}
   if(a==="p-reset"){ui.pFrame="";ui.pDonor="";ui.pMsg="";ui.pVin="";render();return;}
   if(a==="part"){openPart(id);return;}
+  if(a==="club-open"){const url="https://"+S.settings.contacts.tg.replace(/^https?:\/\//,"");
+    if(tg&&tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank");
+    toast("В рабочей версии ссылка ведёт сразу в тему этой модели.");return;}
+  if(a==="club-new"){const n=[...S.subs,...S.garage].filter(c=>clubKey(c)===id);S.clubs[id]={members:n.length};save();render();
+    const name=n[0]?carName(n[0]):id;
+    toast(`👥 Открыли клуб владельцев ${name} в чате Horizon. Заходите: общаемся, делимся опытом, первыми узнаём о донорах и деталях.`,`Бот → ${n.length} ${plural(n.length,"клиенту","клиентам","клиентам")}`);return;}
   if(a==="g-del"){S.garage=S.garage.filter(x=>x.id!==id);save();render();return;}
   if(a==="g-parts"){const c=S.garage.find(x=>x.id===id);ui.pDonor="";ui.pMsg="";ui.pQ="";ui.pCat="";
     if(c.frame){const f=c.frame.toUpperCase();if(!FRAMES[f])FRAMES[f]=carName(c);ui.pFrame=f;}else{ui.pFrame="";ui.pQ=c.model;}
