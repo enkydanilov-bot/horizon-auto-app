@@ -183,6 +183,7 @@ dialog#dlg::backdrop{background:rgba(0,0,0,.72)}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(520px,calc(100% - 32px));background:#fff;color:#111;border-radius:14px;padding:12px 14px;font-size:.86rem;box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:50}
 #toast small{display:block;color:#666;font-size:.72rem;margin-bottom:2px}
 @media (max-width:380px){.pgrid{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.logo-word{display:none}}
+.gform{display:grid;grid-template-columns:1fr 1fr;gap:10px}.gform .f input{width:100%;min-width:0}.gform .btn{grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -257,7 +258,8 @@ const ASSUMP = [
   {g:"Разбор",id:"a13",t:"Цены и сроки конструкторов из Японии",w:"Цифры придуманы."},
   {g:"Разбор",id:"a14",t:"Стоимость доставки запчастей по городам",w:"Цифры придуманы, нужна транспортная компания."},
   {g:"Данные",id:"a15",t:"Машины, детали, доноры, заявки и заказы — примеры",w:"Кроме кейса Toyota Prius из канала."},
-  {g:"Данные",id:"a16",t:"Машины с аукционов добавляются вручную",w:"Автоматическая выгрузка аукционов платная, решаем потом."}
+  {g:"Данные",id:"a16",t:"Машины с аукционов добавляются вручную",w:"Автоматическая выгрузка аукционов платная, решаем потом."},
+  {g:"Разбор",id:"a17",t:"Гараж клиента и уведомления о донорах в пути",w:"Совпадение по марке, модели и кузову. Уточнить у Евгения, что он знает о доноре до прихода судна и за сколько дней до прибытия писать клиентам."}
 ];
 
 function demoData(){
@@ -300,7 +302,21 @@ function demoData(){
       {id:"P-0987",cat:"КПП",name:"Вариатор CVT RE0F11A",frames:["E12","K13"],fit:"Nissan Note E12, March K13",code:"31020-3VX2B",km:"58 000",state:"Пробег по Японии",stock:"order",price:42000,big:true},
       {id:"P-0931",cat:"Подвеска",name:"Стойка передняя правая",frames:["NZE161"],fit:"Toyota Corolla Fielder NZE161",code:"48510-12K80",km:"67 000",state:"Без течи",stock:"in",price:6800,shelf:"D-02"}
     ],
-    seq:{lead:32,car:209,order:422,donor:122,part:1100}
+    garage:[{id:"G-1",make:"Toyota",model:"Aqua",frame:"NHP10",year:2015}],
+    notes:[],
+    subs:[
+      {name:"Олег",contact:"@oleg_prius",make:"Toyota",model:"Prius",frame:"ZVW30"},
+      {name:"Николай",contact:"@nik_khv",make:"Toyota",model:"Prius",frame:"ZVW30"},
+      {name:"Анна",contact:"@anna_fit",make:"Honda",model:"Fit",frame:"GK3"},
+      {name:"Дмитрий",contact:"@dima_vl",make:"Toyota",model:"Aqua",frame:"NHP10"},
+      {name:"Виктор",contact:"@viktor27",make:"Toyota",model:"Aqua",frame:""},
+      {name:"Павел",contact:"@pavel_cx5",make:"Mazda",model:"CX-5",frame:"KF2P"},
+      {name:"Игорь",contact:"@igor_note",make:"Nissan",model:"Note",frame:"E12"}
+    ],
+    ships:[
+      {id:"S-7",make:"Toyota",model:"Prius",frame:"ZVW30",year:2013,what:"Донор целиком",parts:"двигатель 2ZR-FXE, гибридная батарея, инвертор, фары, бампер, двери",eta:"14.12",notified:2}
+    ],
+    seq:{lead:32,car:209,order:422,donor:122,part:1100,ship:8}
   };
 }
 
@@ -308,6 +324,7 @@ function demoData(){
 const KEY="horizon-demo-v1";
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.settings) S=demoData();
+if(!S.ships){const d=demoData();["garage","notes","subs","ships"].forEach(k=>S[k]=d[k]);S.seq.ship=d.seq.ship;}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const ui={mode:"client",tab:"home",homeC:"",calc:{c:"jp",price:2140000,age:"mid",cc:1496,hp:106},pCat:"",pFrame:"",pQ:"",pDonor:"",orderId:S.orders[0]?.id,leadF:"all",draft:null};
 const tg=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData?window.Telegram.WebApp:null;
@@ -325,6 +342,12 @@ const plural=(n,a,b,c)=>{const x=n%10,y=n%100;return x===1&&y!==11?a:x>=2&&x<=4&
 const ageOf=y=>{const a=new Date().getFullYear()-y;return a<3?"new":a<=5?"mid":"old"};
 const nb=id=>S.as[id]?"":'<span class="nb">наобум</span>';
 const carName=c=>`${c.make} ${c.model}`;
+const norm=s=>String(s||"").trim().toLowerCase();
+const fits=(car,sh)=>norm(car.make)===norm(sh.make)&&norm(car.model)===norm(sh.model)&&(!car.frame||!sh.frame||norm(car.frame)===norm(sh.frame));
+const partFits=(p,c)=>c.frame?p.frames.includes(c.frame.toUpperCase()):norm(p.fit).includes(norm(c.make+" "+c.model));
+const fullName=c=>`${c.make} ${c.model}${c.frame?" "+c.frame:""}`;
+const waiting=sh=>[...S.subs.filter(x=>fits(x,sh)),...S.garage.filter(x=>fits(x,sh)).map(x=>({name:"Клиент с этого телефона",contact:"",me:true,car:x}))];
+const shipMsg=(sh,car)=>`🚢 Для вашей ${fullName(car)} из Японии плывёт ${sh.what.toLowerCase()} ${fullName(sh)}, ${sh.year}. Будут: ${sh.parts}. Прибытие ≈ ${sh.eta}. Можно забронировать деталь заранее, до выставления в продажу.`;
 let toastT;
 function toast(text,from){const t=$("#toast");t.innerHTML=(from?`<small>${esc(from)}</small>`:"")+esc(text);t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3800);}
 
@@ -416,6 +439,24 @@ function partCard(p){
   return `<button type="button" class="pc" data-act="part" data-id="${p.id}"><div class="pc-pic">${pill}<span class="cat">${p.cat}</span></div>
     <div class="pc-b"><b>${esc(p.name)}</b><span class="fit">${esc(p.fit)}</span><span class="pp">${rub(p.price)}</span></div></button>`;
 }
+function vGarage(){
+  return `<section class="stack"><div><p class="eyebrow red">Мой гараж${nb("a17")}</p><h1 style="margin-top:6px">Ваши машины</h1></div>
+    <p class="muted small">Добавьте свою машину. Бот напишет, когда из Японии поплывёт донор под неё, и покажет детали, которые уже есть на складе.</p>
+    ${S.garage.map(c=>{const n=S.parts.filter(p=>p.stock!=="sold"&&partFits(p,c)).length, sh=S.ships.filter(s=>fits(c,s));
+      return `<div class="card item"><div class="item-top"><div><b>${esc(fullName(c))}</b>${c.year?`<span class="muted">, ${c.year}</span>`:""}<br><span class="muted small">${sh.length?`🚢 Плывёт под неё: ${sh.map(s=>`${esc(s.what.toLowerCase())}, прибытие ≈ ${s.eta}`).join("; ")}`:"Пока ничего не плывёт. Напишем, как только купим донора."}</span></div>
+        <button class="linkbtn small" type="button" data-act="g-del" data-id="${c.id}">Убрать</button></div>
+        <div class="btns"><button class="btn sm" type="button" data-act="g-parts" data-id="${c.id}">Детали в наличии: ${n}</button>${sh.length?`<button class="btn ghost sm" type="button" data-act="lead" data-type="part" data-msg="${esc(`Хочу забронировать заранее с донора ${fullName(sh[0])} (${sh[0].id}). Нужно: `)}">Забронировать заранее</button>`:""}</div></div>`}).join("")}
+    <form class="vin gform" id="garage-form"><label class="f">Марка<input id="g-make" required placeholder="Toyota"></label><label class="f">Модель<input id="g-model" required placeholder="Camry"></label><label class="f">Кузов, если знаете<input id="g-frame" placeholder="AXVH70"></label><label class="f">Год<input id="g-year" inputmode="numeric" placeholder="2018"></label><button class="btn" type="submit">Добавить в гараж</button></form>
+    ${S.notes.length?`<div class="card p"><p class="eyebrow">Сообщения от бота</p>${S.notes.map(n=>`<p class="msg small" style="margin-top:10px"><span class="mono muted">${n.date}</span> ${esc(n.text)}</p>`).join("")}</div>`:""}
+  </section>`;
+}
+function vShipsClient(){
+  if(!S.ships.length) return "";
+  return `<section class="stack"><div><p class="eyebrow red">Скоро на складе</p><h2 style="margin-top:6px">Плывут из Японии</h2></div>
+    ${S.ships.map(s=>`<div class="card item"><div class="item-top"><div><b>${esc(fullName(s))}, ${s.year}</b><br><span class="muted small">${esc(s.what)} · прибытие ≈ ${s.eta}</span></div></div><p class="small">${esc(s.parts)}</p>
+      <div class="btns"><button class="btn sm" type="button" data-act="lead" data-type="part" data-msg="${esc(`Хочу забронировать заранее с донора ${fullName(s)} (${s.id}). Нужно: `)}">Забронировать заранее</button></div></div>`).join("")}
+  </section>`;
+}
 function vParts(){
   const q=ui.pQ.toLowerCase();
   const list=S.parts.filter(p=>p.stock!=="sold"&&(!ui.pCat||p.cat===ui.pCat)&&(!ui.pFrame||p.frames.includes(ui.pFrame))&&(!ui.pDonor||p.donor===ui.pDonor)&&(!q||(p.name+" "+p.fit+" "+p.code).toLowerCase().includes(q)));
@@ -423,13 +464,14 @@ function vParts(){
   if(ui.pFrame) bar=`Ваша машина: <b>${esc(FRAMES[ui.pFrame])}</b>, кузов <span class="mono">${esc(ui.pFrame)}</span>. Подходит: <b>${list.length}</b>`;
   else if(ui.pDonor){const d=S.donors.find(x=>x.id===ui.pDonor);bar=`Детали с донора <b>${d.id}</b>: ${esc(d.make)} ${esc(d.model)} ${esc(d.frame)}, ${d.year}`;}
   else if(ui.pMsg) bar=ui.pMsg;
-  return `<section class="stack"><div><p class="eyebrow red">Разбор Horizon Auto</p><h1 style="margin-top:6px">Контрактные запчасти</h1></div>
+  return vGarage()+`<section class="stack"><div><p class="eyebrow red">Разбор Horizon Auto</p><h1 style="margin-top:6px">Контрактные запчасти</h1></div>
     <form class="vin" id="vin-form"><label class="f">Номер кузова вашей машины<input id="vin" placeholder="например, ZVW30-1234567" value="${esc(ui.pVin||"")}"></label><button class="btn" type="submit">Подобрать</button></form>
     ${bar?`<div class="carbar"><span>${bar}</span><button type="button" class="linkbtn" data-act="p-reset">Сбросить</button></div>`:""}
     <input id="pq" type="search" class="card" style="padding:11px 14px;border-radius:999px;background:var(--bg)" placeholder="Название, номер двигателя или OEM" value="${esc(ui.pQ)}">
     <div class="chips">${["","Двигатель","КПП","Кузов","Оптика","Подвеска","Электрика"].map(c=>`<button type="button" data-act="p-cat" data-v="${c}" aria-pressed="${ui.pCat===c}">${c||"Все"}</button>`).join("")}</div>
     ${list.length?`<div class="pgrid">${list.map(partCard).join("")}</div>`:`<div class="card p"><h3>Такой детали сейчас нет</h3><p class="muted small" style="margin-top:6px">Напишем, когда появится, или закажем на разборах в Японии.</p><button class="btn sm" type="button" data-act="lead" data-type="part" data-msg="Ищу деталь: ${esc(ui.pQ||ui.pFrame)}" style="margin-top:12px">Сообщить, когда появится</button></div>`}
   </section>
+  ${vShipsClient()}
   <section class="stack"><div><p class="eyebrow red">Под заказ из Японии</p><h2 style="margin-top:6px">Конструкторы</h2></div>
     ${KITS.map(k=>`<div class="card item"><div class="item-top"><div><h3>${k[0]}</h3><p class="muted small" style="margin-top:4px">${k[1]}</p></div><button class="btn sm" type="button" data-act="lead" data-type="part" data-msg="Конструктор из Японии: ${k[0]}. Моя машина: ">Запросить</button></div><p class="mono small">${k[2]} · ${k[3]}${nb("a13")}</p></div>`).join("")}
   </section>`;
@@ -479,9 +521,28 @@ function vOrders(){
       <div class="btns"><button class="btn ghost sm" type="button" data-act="stage" data-d="-1" data-id="${o.id}" ${o.stage===0?"disabled":""}>← Назад</button><button class="btn sm" type="button" data-act="stage" data-d="1" data-id="${o.id}" ${o.stage===STAGES.length-1?"disabled":""}>Следующий этап →</button></div></article>`).join("")||'<p class="empty">Заказов нет.</p>'}
     <p class="note">При смене этапа клиенту уходит сообщение от бота.${nb("a9")}</p></section>`;
 }
+function vShips(){
+  const dem={};[...S.subs,...S.garage].forEach(c=>{const k=fullName(c);dem[k]=(dem[k]||0)+1;});
+  const top=Object.entries(dem).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  return `<section class="stack"><div><p class="eyebrow red">Плывут из Японии${nb("a17")}</p><h1 style="margin-top:6px">Доноры в пути</h1></div>
+    <p class="muted small">Купили донора или конструктор в Японии? Добавьте его сюда. Бот сразу напишет всем, у кого такая машина в гараже.</p>
+    <form class="card p" id="ship-form"><div class="fields">
+      <label class="f">Марка<input id="s-make" value="Toyota" required></label><label class="f">Модель<input id="s-model" value="Aqua" required></label>
+      <label class="f">Кузов<input id="s-frame" value="NHP10"></label><label class="f">Год<input id="s-year" inputmode="numeric" value="2014"></label>
+      <label class="f">Что везём<select id="s-what">${["Донор целиком","Ноускат","Распил","Четвертина","ДВС + КПП"].map(v=>`<option>${v}</option>`).join("")}</select></label>
+      <label class="f">Прибытие ≈<input id="s-eta" value="${today(10)}"></label>
+      <label class="f full">Какие детали будут<input id="s-parts" value="двигатель 1NZ-FXE, вариатор, гибридная батарея, фары, бампер, двери"></label>
+    </div><button class="btn full" type="submit" style="margin-top:14px">Добавить и уведомить клиентов</button></form>
+    ${S.ships.map(s=>{const w=waiting(s);return `<div class="card item"><div class="item-top"><div><b>${esc(fullName(s))}, ${s.year}</b><br><span class="muted small">${esc(s.what)} · прибытие ≈ ${s.eta}</span></div><span class="pill">ждут: ${w.length}</span></div>
+      <p class="small">${esc(s.parts)}</p><p class="muted small">${w.length?"Уведомлены: "+w.map(x=>esc((x.name+" "+x.contact).trim())).join(", "):"Пока никто не ждёт такую машину."}</p>
+      <div class="btns"><button class="btn sm" type="button" data-act="ship-in" data-id="${s.id}">Прибыл → на приёмку</button></div></div>`}).join("")}
+    <div class="card p"><p class="eyebrow">Что ждут клиенты</p><p class="muted small" style="margin-top:6px">Машины из гаражей клиентов. Подсказка, каких доноров брать на аукционе.</p>
+      ${top.map(([k,n])=>`<div class="item-top" style="margin-top:10px"><span>${esc(k)}</span><b class="mono">${n} ${plural(n,"клиент","клиента","клиентов")}</b></div>`).join("")}</div>
+  </section>`;
+}
 function vRazbor(){
   const d=ui.draft;
-  return `<section class="stack"><div><p class="eyebrow red">Разбор</p><h1 style="margin-top:6px">Приёмка донора${nb("a12")}</h1></div>
+  return vShips()+`<section class="stack" id="priemka"><div><p class="eyebrow red">Разбор</p><h1 style="margin-top:6px">Приёмка донора${nb("a12")}</h1></div>
     <form class="card p" id="donor-form"><div class="fields">
       <label class="f">Марка<input id="d-make" value="Toyota" required></label><label class="f">Модель<input id="d-model" value="Aqua" required></label>
       <label class="f">Кузов<input id="d-frame" value="NHP10" required></label><label class="f">Год<input id="d-year" inputmode="numeric" value="2016" required></label>
@@ -597,6 +658,13 @@ document.addEventListener("click",e=>{
   if(a==="p-cat"){ui.pCat=b.dataset.v;render();return;}
   if(a==="p-reset"){ui.pFrame="";ui.pDonor="";ui.pMsg="";ui.pVin="";render();return;}
   if(a==="part"){openPart(id);return;}
+  if(a==="g-del"){S.garage=S.garage.filter(x=>x.id!==id);save();render();return;}
+  if(a==="g-parts"){const c=S.garage.find(x=>x.id===id);ui.pDonor="";ui.pMsg="";ui.pQ="";ui.pCat="";
+    if(c.frame){const f=c.frame.toUpperCase();if(!FRAMES[f])FRAMES[f]=carName(c);ui.pFrame=f;}else{ui.pFrame="";ui.pQ=c.model;}
+    render();$("#vin-form").scrollIntoView({behavior:"smooth"});return;}
+  if(a==="ship-in"){const s=S.ships.find(x=>x.id===id);S.ships=S.ships.filter(x=>x.id!==id);
+    ui.draft={id:"D-"+(S.seq.donor++),make:s.make,model:s.model,frame:(s.frame||"").toUpperCase(),year:+s.year,km:"",color:"—",since:today(),done:[],ship:s.id};
+    save();render();$("#priemka").scrollIntoView({behavior:"smooth"});toast("Донор на приёмке. Отметьте снятые детали: те, кто ждал эту машину, получат сообщение.");return;}
   if(a==="donor"){dlg.close();ui.mode="client";ui.tab="parts";ui.pDonor=id;ui.pFrame="";ui.pMsg="";ui.pQ="";render(true);return;}
   if(a==="reserve"){const p=S.parts.find(x=>x.id===id);p.stock="reserved";p.until=today(2);save();dlg.close();render();toast(`Деталь отложена до ${p.until}. Менеджер напишет в Telegram про оплату и доставку.`);return;}
   if(a==="lead-f"){ui.leadF=b.dataset.v;render();return;}
@@ -622,7 +690,8 @@ document.addEventListener("click",e=>{
     if(!FRAMES[d.frame]) FRAMES[d.frame]=`${d.make} ${d.model}`;
     checked.forEach(c=>{const i=+c.closest(".crow").dataset.i,t=TEMPLATE[i];d.done.push(i);
       S.parts.push({id:"P-"+(S.seq.part++),cat:t[0],name:t[1],frames:[d.frame],fit:`${d.make} ${d.model} ${d.frame}`,code:d.frame,km:d.km,state:"Снято с донора, проверено",donor:d.id,stock:"in",price:num($("#dp"+i).value),shelf:$("#ds"+i).value,big:t[0]==="Двигатель"||t[0]==="КПП"});});
-    save();render();toast(`Выставлено: ${checked.length} ${plural(checked.length,"деталь","детали","деталей")}. Они уже в каталоге у клиентов. В рабочей версии уйдут ещё на Дром, Авито и в канал.`);return;}
+    const w=waiting(d);w.filter(x=>x.me).forEach(x=>S.notes.unshift({date:today(),text:`✅ Детали с донора ${fullName(d)}, ${d.year} уже на складе. Подходят к вашей ${fullName(x.car)}: смотрите в «Запчастях».`}));
+    save();render();toast(`Выставлено: ${checked.length} ${plural(checked.length,"деталь","детали","деталей")}. Они уже в каталоге у клиентов.${w.length?` Бот написал ${w.length} ${plural(w.length,"клиенту","клиентам","клиентам")}, которые ждали эту машину.`:""} В рабочей версии детали уйдут ещё на Дром, Авито и в канал.`);return;}
   if(a==="reset"){openDlg("Вернуть демо-данные?",`<p>Все добавленные машины, заявки, заказы и детали удалятся, настройки вернутся к начальным.</p><div class="btns"><button class="btn" type="button" data-act="reset-yes">Вернуть</button><button class="btn ghost" type="button" data-act="close">Отмена</button></div>`);return;}
   if(a==="reset-yes"){S=demoData();save();dlg.close();ui.draft=null;ui.orderId=S.orders[0].id;render(true);toast("Демо-данные восстановлены.");return;}
 });
@@ -649,6 +718,14 @@ document.addEventListener("submit",e=>{
     else if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) ui.pMsg="Похоже на VIN. У японских машин ищите по номеру кузова: он в СТС и на табличке под капотом. Или оставьте заявку.";
     else if(v) ui.pMsg=`Кузов ${esc(f)} пока не нашли. Менеджер проверит вручную.`;
     render();}
+  if(e.target.id==="garage-form"){e.preventDefault();const v=k=>$("#g-"+k).value.trim();
+    const c={id:"G-"+Date.now(),make:v("make"),model:v("model"),frame:v("frame").toUpperCase(),year:num(v("year"))||""};S.garage.push(c);
+    const sh=S.ships.filter(s=>fits(c,s));sh.forEach(s=>S.notes.unshift({date:today(),text:shipMsg(s,c)}));
+    save();render();toast(sh.length?"Под вашу машину уже плывёт донор. Сообщение от бота ниже.":"Машина в гараже. Напишем, как только поплывёт донор под неё.");return;}
+  if(e.target.id==="ship-form"){e.preventDefault();const v=k=>$("#s-"+k).value.trim();
+    const s={id:"S-"+(S.seq.ship++),make:v("make"),model:v("model"),frame:v("frame").toUpperCase(),year:num(v("year"))||"",what:v("what"),parts:v("parts"),eta:v("eta")};
+    S.ships.unshift(s);const w=waiting(s);w.filter(x=>x.me).forEach(x=>S.notes.unshift({date:today(),text:shipMsg(s,x.car)}));
+    save();render();toast(w.length?shipMsg(s,w[0].car||w[0]):"Донор добавлен. Пока никто не ждёт такую машину, но он уже виден клиентам в «Запчастях».",w.length?`Бот → ${w.length} ${plural(w.length,"клиенту","клиентам","клиентам")}`:"");return;}
   if(e.target.id==="donor-form"){e.preventDefault();const v=k=>$("#d-"+k).value.trim();
     ui.draft={id:"D-"+(S.seq.donor++),make:v("make"),model:v("model"),frame:v("frame").toUpperCase(),year:+v("year"),km:v("km"),color:v("color")||"—",since:today(),done:[]};save();render();}
 });
